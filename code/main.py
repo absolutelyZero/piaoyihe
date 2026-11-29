@@ -154,9 +154,9 @@ def _run_gui_mode(
     """
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import Qt, QTimer
-    from PySide6.QtGui import QFont
     from ui.main_frame import MainWindow
     from core.update_checker import check_updates_on_start
+    from ui.tokens import apply_application_style
 
     # 启用高DPI支持
     if hasattr(Qt, 'AA_EnableHighDpiScaling'):
@@ -167,9 +167,8 @@ def _run_gui_mode(
     # 创建应用程序实例
     app = QApplication(sys.argv)
 
-    # 设置应用程序字体
-    font = QFont("Microsoft YaHei", 9)
-    app.setFont(font)
+    # 注入全局 QSS 与中文字体栈（唯一来源：ui/tokens.py）
+    apply_application_style(app)
 
     # 创建主窗口
     window = MainWindow()
@@ -196,9 +195,8 @@ def _run_gui_mode(
     def delayed_check_update():
         local_version_file = os.path.join(os.path.dirname(__file__), 'version.json')
         config_file = os.path.join(os.path.dirname(__file__), 'config.json')
-        remote_version_url = "https://piaoyihe.oss-cn-hangzhou.aliyuncs.com/update/version.json"
-        qrcode_url = "https://piaoyihe.oss-cn-hangzhou.aliyuncs.com/update/updatelog.png"
-        check_updates_on_start(window, local_version_file, remote_version_url, qrcode_url, config_file)
+        # 版本清单地址由 core.update_checker.VERSION_MANIFEST_URL 统一提供
+        check_updates_on_start(window, local_version_file, config_file)
 
     # 延迟500毫秒后检查更新，确保主窗口已完全显示
     QTimer.singleShot(500, delayed_check_update)
