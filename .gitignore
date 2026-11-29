@@ -34,3 +34,4 @@ ops/
 bis/
 .workbuddy/
 edge-prof/
+tests/
