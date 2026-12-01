@@ -706,6 +706,9 @@ def create_status_bar(window) -> QFrame:
         version = window._get_version()
     except Exception:
         version = ""
+    # 缓存版本号：后台检查发现新版本后，文案要能复原回「票易合 {版本}」，
+    # 复原时不应再读一次 version.json（可能已被替换或读到不一致的值）。
+    window._app_version = version
     window.version_label = QLabel(f"票易合 {version}")
     window.version_label.setObjectName("versionLabel")
     window.version_label.setFont(numeric_font(FONT_SIZE["caption"]))

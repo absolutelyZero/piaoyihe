@@ -280,15 +280,30 @@ class UpdateCheckWorker(QThread):
     checked = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, local_version_file, config_file, parent=None):
+    def __init__(self, local_version_file, config_file, parent=None,
+                 ignore_ignored_version=True):
+        """
+        初始化后台检查线程
+
+        Args:
+            local_version_file (str): 本地版本文件路径
+            config_file (str): 配置文件路径
+            parent (QObject): 父对象，随父对象销毁
+            ignore_ignored_version (bool): 是否无视配置里的 ignored_version。
+                手动检查为 True（用户主动要查，忽略过也要提示）；
+                启动自动检查为 False（用户忽略过的版本不再打扰）。
+        """
         super().__init__(parent)
         self.local_version_file = local_version_file
         self.config_file = config_file
+        self.ignore_ignored_version = ignore_ignored_version
 
     def run(self):
         try:
             checker = UpdateChecker(self.local_version_file, self.config_file)
-            update_info = checker.check_for_updates(ignore_ignored_version=True)
+            update_info = checker.check_for_updates(
+                ignore_ignored_version=self.ignore_ignored_version
+            )
         except Exception as e:
             self.failed.emit(str(e))
             return
@@ -526,28 +541,35 @@ def open_update_dialog(parent, local_version_file, config_file):
     return dialog
 
 
-def check_updates_on_start(parent, local_version_file, config_file):
+def check_updates_on_start(parent, local_version_file, config_file, on_update=None):
     """
-    启动时检查更新
+    启动时在后台检查更新
 
-    使用QTimer.singleShot延迟2秒后执行更新检查，
-    如果有更新则显示更新对话框；任何失败都静默结束，不打扰启动。
+    只负责「起一个后台线程去查」，不自己开任何窗口：
+    发现更高版本时把 UpdateInfo 交给 on_update 回调（由调用方决定怎么呈现，
+    当前实现是让状态栏版本号变成「存在新版本」）；无更新、请求失败、
+    响应无法解析都静默结束，不打扰启动。
 
     Args:
-        parent (QWidget): 父窗口
+        parent (QWidget): 父窗口，同时作为 worker 的父对象
         local_version_file (str): 本地版本文件路径
         config_file (str): 配置文件路径
-    """
-    def _do_check():
-        try:
-            checker = UpdateChecker(local_version_file, config_file)
-            update_info = checker.check_for_updates()
-            if update_info:
-                show_update_dialog(parent, update_info, config_file, local_version_file)
-        except Exception as e:
-            print(f"启动检查更新失败: {e}")
+        on_update (Callable[[UpdateInfo], None] | None): 发现新版本时的回调
 
-    QTimer.singleShot(2000, _do_check)
+    Returns:
+        UpdateCheckWorker: 已启动的线程；调用方需持有引用避免被提前回收
+    """
+    worker = UpdateCheckWorker(
+        local_version_file, config_file, parent, ignore_ignored_version=False
+    )
+    if on_update is not None:
+        # 直接连回调、不套 lambda：套一层会让信号失去 QObject 归属，
+        # 变成在 worker 线程里直接执行，回调里改控件就不安全了。
+        # 无更新时回调会收到 None，由回调自行忽略。
+        worker.checked.connect(on_update)
+    # 失败静默：启动阶段用户没有主动发起检查，报错只会制造噪音
+    worker.start()
+    return worker
 
 
 def show_update_dialog(parent, update_info, config_file, local_version_file=None):

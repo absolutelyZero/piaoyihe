@@ -25,7 +25,7 @@ from ui.merge_worker import MergeWorker
 from ui.file_load_worker import FileLoadWorker
 from core.pdf_handler import PDFHandler, is_supported_file
 from core.invoice_service import InvoiceService, migrate_rename_rules
-from core.update_checker import UpdateChecker, open_update_dialog, show_update_dialog
+from core.update_checker import open_update_dialog, check_updates_on_start
 from ui.theme import AppTheme
 from ui.tokens import build_stylesheet, clear_inline_styles, apply_numeric_text_fonts, _res_dir
 from ui.shell import (
@@ -92,13 +92,17 @@ class MainWindow(QMainWindow):
         self.preview_timer = None  # 用于延迟更新预览的定时器
         self.worker = None  # 后台合并工作线程
         self.file_load_worker = None  # 后台文件加载工作线程
+        # 列宽是否被用户调整过：旧配置没有 column_widths 键时不主动写回，
+        # 只有拖动或「恢复默认列宽」之后才落盘，避免无意义地改动用户配置。
+        self._column_widths_dirty = False
 
         self._init_ui()
         self._init_drag_drop()
         self._load_config()
         self._update_stats()
         self._update_button_states()
-        self._check_update_status()
+        # 启动检查不在这里做：构造函数里同步发请求会挡住窗口显示，
+        # 改由 main.py 在主窗口显示后调用 start_background_update_check()。
         
         # 确保窗口状态正常（解决PyInstaller打包后窗口最小化问题）
         self.setWindowState(Qt.WindowState.WindowActive)
@@ -126,6 +130,9 @@ class MainWindow(QMainWindow):
 
         self._setup_stylesheet()
         build_shell(self)
+        # 台账面板在 build_shell 里创建，列宽回调也只能在这里连接；
+        # 面板自身不读写 config.json，读写都收在 MainWindow。
+        self.file_list.column_widths_changed.connect(self._on_column_widths_changed)
         # 台账面板在 build_shell 里才创建，创建后必须再同步一次主题，
         # 否则首帧会残留 FileListPanel 自行探测到的系统主题色。
         self._sync_list_theme()
@@ -1664,6 +1671,11 @@ class MainWindow(QMainWindow):
                 with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                     config = json.load(f)
 
+                # 加载台账列宽。放在最前面：后面 _on_margin_changed 会触发一次
+                # _save_config，若此时列宽还没应用，保存会把默认宽度写回去，
+                # 覆盖掉用户上次的调整。缺失或损坏时面板静默回落默认值。
+                self.file_list.apply_column_widths(config.get('column_widths'))
+
                 # 加载布局设置 - 新版配置
                 layout_config = config.get('layout_config')
                 if layout_config:
@@ -1817,6 +1829,11 @@ class MainWindow(QMainWindow):
             if hasattr(self, 'preview_checkbox'):
                 config['preview_enabled'] = self.preview_checkbox.isChecked()
 
+            # 保存台账列宽：以面板当前实际宽度为准，保证与界面所见一致。
+            # 用户没调整过就不写，旧配置里缺这个键时保持缺失。
+            if self._column_widths_dirty:
+                config['column_widths'] = self.file_list.current_column_widths()
+
             # 确保配置目录存在
             config_dir = os.path.dirname(CONFIG_FILE)
             if config_dir and not os.path.exists(config_dir):
@@ -1829,13 +1846,28 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"保存配置失败: {e}")
     
+    def _on_column_widths_changed(self, widths):
+        """
+        列宽调整后写盘
+
+        功能描述:
+            面板在拖动结束、静默 300ms 后回调一次；这里直接复用增量写配置的
+            ``_save_config()``，不会覆盖 ignored_version 等他人维护的键。
+
+        参数:
+            widths: 九列当前宽度（由面板保证已规范化）
+        """
+        self._column_widths_dirty = True
+        self._save_config()
+
     def _check_update_status(self, force_check=False):
         """
         检查更新状态
-        
+
         功能描述:
-            检查是否有新版本可用
-        
+            手动检查时先弹出弹窗再异步填充；自动检查改为纯后台执行，
+            结果只体现在状态栏版本号的文案上，任何情况下都不开窗。
+
         参数:
             force_check (bool): 是否强制检查，默认为False
         """
@@ -1843,22 +1875,95 @@ class MainWindow(QMainWindow):
             # 手动检查：先固定弹出弹窗，再在后台线程拉取最新版本，
             # 进行中与失败都在弹窗第二行呈现，不再额外弹消息框。
             try:
-                self._update_dialog = open_update_dialog(self, VERSION_FILE, CONFIG_FILE)
+                dialog = open_update_dialog(self, VERSION_FILE, CONFIG_FILE)
+                self._update_dialog = dialog
+                # 弹窗关闭后（可能刚忽略过某版本）刷新状态栏文案
+                finished = getattr(dialog, "finished", None)
+                if finished is not None:
+                    finished.connect(self._on_update_dialog_closed)
             except Exception as e:
                 print(f"检查更新失败: {e}")
             return
 
+        self.start_background_update_check()
+
+    def start_background_update_check(self):
+        """
+        在后台执行一次启动检查
+
+        功能描述:
+            主窗口显示后再调用；检查在线程里跑，结果只回填状态栏文案，
+            无更新、请求失败、响应异常都静默，不弹任何窗口。
+        """
         try:
-            # 自动检查：先取后弹，失败静默，只有确实存在新版本才弹窗
-            checker = UpdateChecker(
-                local_version_file=VERSION_FILE,
-                config_file=CONFIG_FILE
+            self._startup_check_worker = check_updates_on_start(
+                self, VERSION_FILE, CONFIG_FILE, on_update=self._on_startup_check_done
             )
-            update_info = checker.check_for_updates()
-            if update_info:
-                show_update_dialog(self, update_info, CONFIG_FILE, VERSION_FILE)
         except Exception as e:
-            print(f"检查更新失败: {e}")
+            print(f"启动检查更新失败: {e}")
+
+    def _on_startup_check_done(self, update_info):
+        """
+        启动检查回调
+
+        功能描述:
+            只在确实存在更高版本时把状态栏文案切为「存在新版本」；
+            无更新或失败时保持原文案不动。
+        """
+        if update_info:
+            self._set_version_hint(True)
+
+    def _set_version_hint(self, has_update):
+        """
+        切换状态栏版本号位置的文案
+
+        功能描述:
+            存在新版本时显示「存在新版本」，否则恢复「票易合 {版本号}」。
+            两态共用同一个 versionLabel 控件与样式，不新增控件、不改状态栏几何。
+
+        参数:
+            has_update (bool): 是否存在新版本
+        """
+        label = getattr(self, "version_label", None)
+        if label is None:
+            return
+        has_update = bool(has_update)
+        if getattr(self, "_has_new_version", None) == has_update:
+            return
+        self._has_new_version = has_update
+        if has_update:
+            label.setText("存在新版本")
+            label.setToolTip("发现新版本，点击查看最新版本与下载地址")
+        else:
+            version = getattr(self, "_app_version", "") or ""
+            label.setText(f"票易合 {version}")
+            label.setToolTip("点击检查更新")
+
+    def _on_update_dialog_closed(self, *_args):
+        """
+        手动检查弹窗关闭后刷新状态栏文案
+
+        功能描述:
+            用户在弹窗里点了「忽略此版本」时，忽略版本已写入配置；
+            若该版本不低于远程版本，状态栏文案复原为「票易合 {版本号}」。
+        """
+        if not getattr(self, "_has_new_version", False):
+            return
+        try:
+            from core.update_checker import read_local_version
+            current = read_local_version(VERSION_FILE)
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                ignored = json.load(f).get("ignored_version")
+        except Exception:
+            return
+        if not ignored:
+            return
+        try:
+            parts = lambda v: [int(x) for x in str(v).split(".")]
+            if parts(ignored) >= parts(current):
+                self._set_version_hint(False)
+        except Exception:
+            return
     
     def eventFilter(self, obj, event):
         """

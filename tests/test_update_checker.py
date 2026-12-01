@@ -183,7 +183,7 @@ except Exception:  # pragma: no cover - 无 PySide6 时跳过
 
 @unittest.skipUnless(HAS_QT, "PySide6 不可用")
 class AutoCheckSilenceTests(unittest.TestCase):
-    """自动检查失败时必须静默：不弹窗、不抛异常、不阻塞启动。"""
+    """启动自动检查：在后台跑、任何结果都不开窗，新版本只回传给回调。"""
 
     @classmethod
     def setUpClass(cls):
@@ -201,55 +201,96 @@ class AutoCheckSilenceTests(unittest.TestCase):
         with open(self.config_file, "w", encoding="utf-8") as f:
             json.dump({"layout": 0}, f)
 
-    def _run_immediately(self):
-        """把 QTimer.singleShot 换成同步执行，避免测试依赖事件循环。"""
-        from core import update_checker
-
-        patcher = mock.patch.object(
-            update_checker.QTimer, "singleShot", side_effect=lambda ms, fn: fn()
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
+    def _wait_for(self, worker, timeout=5.0):
+        """等后台线程跑完并把排队到主线程的信号送达。"""
+        self.assertTrue(worker.wait(int(timeout * 1000)), "后台检查线程未在超时内结束")
+        self.app.processEvents()
 
     def test_network_failure_does_not_show_dialog(self):
         from core import update_checker
 
-        self._run_immediately()
-        shown = []
+        received = []
         with mock.patch(
             "core.update_checker.request.urlopen", side_effect=OSError("offline")
         ), mock.patch(
-            "core.update_checker.show_update_dialog", side_effect=lambda *a: shown.append(a)
-        ):
-            update_checker.check_updates_on_start(None, self.version_file, self.config_file)
+            "core.update_checker.show_update_dialog", side_effect=lambda *a: received.append(a)
+        ) as dialog_patch:
+            worker = update_checker.check_updates_on_start(
+                None, self.version_file, self.config_file, on_update=received.append
+            )
+            self._wait_for(worker)
 
-        self.assertEqual(shown, [])
+        self.assertEqual(received, [])
+        dialog_patch.assert_not_called()
 
-    def test_new_version_shows_dialog_with_update_info(self):
+    def test_new_version_notifies_callback_without_dialog(self):
         from core import update_checker
 
-        self._run_immediately()
         payload = json.dumps({
             "version": "0.1.17",
             "tag": "v0.1.17",
             "release_url": "https://example.invalid/releases/tag/v0.1.17",
         })
-        shown = []
+        received = []
         with mock.patch(
             "core.update_checker.request.urlopen", return_value=_FakeResponse(payload)
         ), mock.patch(
-            "core.update_checker.show_update_dialog", side_effect=lambda *a: shown.append(a)
-        ):
-            update_checker.check_updates_on_start(None, self.version_file, self.config_file)
+            "core.update_checker.show_update_dialog", side_effect=lambda *a: received.append(a)
+        ) as dialog_patch:
+            worker = update_checker.check_updates_on_start(
+                None, self.version_file, self.config_file, on_update=received.append
+            )
+            self._wait_for(worker)
 
-        self.assertEqual(len(shown), 1)
-        info = shown[0][1]
-        self.assertEqual(info.version, "0.1.17")
+        # 启动路径绝不构造弹窗，结果只走回调
+        dialog_patch.assert_not_called()
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0].version, "0.1.17")
+        self.assertEqual(received[0].tag, "v0.1.17")
+
+    def test_ignored_version_respected_on_startup(self):
+        """自动检查必须尊重 ignored_version：忽略过的版本不再上报。"""
+        from core import update_checker
+
+        with open(self.config_file, "w", encoding="utf-8") as f:
+            json.dump({"layout": 0, "ignored_version": "0.1.17"}, f)
+
+        payload = json.dumps({"version": "0.1.17", "tag": "v0.1.17", "release_url": ""})
+        received = []
+        with mock.patch(
+            "core.update_checker.request.urlopen", return_value=_FakeResponse(payload)
+        ):
+            worker = update_checker.check_updates_on_start(
+                None, self.version_file, self.config_file, on_update=received.append
+            )
+            self._wait_for(worker)
+
+        # 被忽略的版本等同「无更新」：回调收到 None，状态栏文案保持不变
+        self.assertEqual(received, [None])
+
+    def test_no_update_emits_none(self):
+        """无更新时回调收到 None（调用方据此保持原状态栏文案）。"""
+        from core import update_checker
+
+        payload = json.dumps({"version": "0.1.16", "tag": "v0.1.16", "release_url": ""})
+        received = []
+        with mock.patch(
+            "core.update_checker.request.urlopen", return_value=_FakeResponse(payload)
+        ):
+            worker = update_checker.check_updates_on_start(
+                None, self.version_file, self.config_file, on_update=received.append
+            )
+            self._wait_for(worker)
+
+        self.assertEqual(received, [None])
 
 
 @unittest.skipUnless(HAS_QT, "PySide6 不可用")
 class UpdateCheckWorkerTests(unittest.TestCase):
-    """手动检查用的后台线程：成功发 checked，失败发 failed，不阻塞主线程。"""
+    """后台检查线程：成功发 checked，失败发 failed，不阻塞主线程。
+
+    手动检查传 ignore_ignored_version=True（默认），启动自动检查传 False。
+    """
 
     def setUp(self):
         import tempfile

@@ -19,6 +19,7 @@ PiaoYiHe (票易合) is a cross-platform desktop application built with Python +
 - **Real-time Preview**: Automatically generates merged preview after adding files, supports mouse wheel zoom
 - File list display: File name, amount, invoice date, path, modification date, size
 - **File Management**: Support move up/down to adjust order, context menu (open file, show in folder)
+- **Adjustable Columns**: Drag header separators to resize ledger columns; widths are remembered across restarts, and right-clicking the header offers "Restore Default Column Widths"
 - Support delete selected and delete all operations
 - **Batch Rename**: Support custom rules for batch renaming based on invoice fields (invoice type, invoice number, product type, invoice date, buyer name, seller name, amount)
 - Support direct printing after merging
@@ -136,7 +137,7 @@ The app checks for updates from a stable GitHub Release asset, so the version ma
 
 Update check URL: `https://github.com/absolutelyZero/piaoyihe/releases/latest/download/version.json`
 
-Users who cannot reach GitHub can scan the WeChat official account QR code shown in the update dialog.
+Client behavior: the main window appears immediately on launch and the version check runs in the background — when a newer version exists, the version label at the right end of the status bar switches to "Update available" instead of opening a dialog. Clicking that label opens the update dialog, which shows the latest version, the Release URL and the WeChat official account QR code. Users who cannot reach GitHub can scan the QR code instead.
 
 #### Contact Us
 

@@ -459,6 +459,81 @@ class UIShellTests(unittest.TestCase):
         self.assertEqual(shown_messages, [])
         self.assertIsNotNone(self.window._update_dialog)
 
+    def test_22_version_hint_switches_text_without_changing_geometry(self):
+        """状态栏版本号：存在新版本时改为「存在新版本」，忽略后复原，几何不变。"""
+        w = self.window
+        label = w.version_label
+        original_text = label.text()
+        original_name = label.objectName()
+        original_height = label.height()
+        original_tooltip = label.toolTip()
+
+        w._set_version_hint(True)
+        self.assertEqual(label.text(), "存在新版本")
+        self.assertEqual(label.objectName(), "versionLabel")
+        self.assertNotEqual(label.toolTip(), original_tooltip)
+        self.assertEqual(label.height(), original_height, "文案切换不得改变状态栏行高")
+
+        # 重复设置同一值不应反复 setText（避免无谓的重绘与布局抖动）
+        w._set_version_hint(True)
+        self.assertEqual(label.text(), "存在新版本")
+
+        w._set_version_hint(False)
+        self.assertEqual(label.text(), original_text)
+        self.assertEqual(label.toolTip(), "点击检查更新")
+        self.assertEqual(label.objectName(), original_name)
+        self.assertEqual(label.height(), original_height)
+
+    def test_23_startup_check_never_opens_dialog(self):
+        """启动检查只回调状态栏文案，任何情况下都不构造弹窗。"""
+        from unittest import mock
+
+        w = self.window
+        w._set_version_hint(False)
+        captured = {}
+
+        def fake_check_updates_on_start(parent, version_file, config_file, on_update=None):
+            captured["parent"] = parent
+            captured["on_update"] = on_update
+            return object()
+
+        from core.update_checker import UpdateInfo
+
+        info = UpdateInfo(
+            version="0.2.2",
+            release_url="https://example.invalid/releases/tag/v0.2.2",
+            tag="v0.2.2",
+        )
+        with mock.patch(
+            "ui.main_frame.check_updates_on_start", side_effect=fake_check_updates_on_start
+        ), mock.patch("ui.main_frame.open_update_dialog") as opener:
+            w.start_background_update_check()
+            self.assertIs(captured["parent"], w)
+            # 模拟后台线程回传结果
+            captured["on_update"](info)
+
+        opener.assert_not_called()
+        self.assertEqual(w.version_label.text(), "存在新版本")
+
+        # 无更新（回调收到 None）时保持原文案
+        w._set_version_hint(False)
+        captured["on_update"](None)
+        self.assertTrue(w.version_label.text().startswith("票易合"))
+
+    def test_24_constructing_window_does_not_check_updates(self):
+        """构造函数不得同步发起版本检查（启动不阻塞主界面显示）。"""
+        from unittest import mock
+
+        with mock.patch(
+            "core.update_checker.UpdateChecker.check_for_updates"
+        ) as check, mock.patch("core.update_checker.request.urlopen") as urlopen:
+            fresh = self.mf.MainWindow()
+            try:
+                check.assert_not_called()
+                urlopen.assert_not_called()
+            finally:
+                fresh.close()
+
     def test_17_empty_drop_zone_keeps_ledger_header(self):
         """空态投放带占满表头以下的列表区，九列表头始终可见。"""
         from PySide6.QtWidgets import QTableWidget

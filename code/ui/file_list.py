@@ -185,6 +185,21 @@ class PreviewPopup(QFrame):
         self.hide()
 
 
+# 台账九列的默认宽度（设计稿 req/ui/01 实测列边界）。
+# 该常量是默认布局的唯一来源：初始化、恢复默认列宽、配置数据不可用回落
+# 三处都从这里取值，避免默认值散落多处后改一处漏两处。
+# 顺序与列序一致：眼睛 / 发票号码 / 文件名 / 金额 / 税额 / 开票日期 / 路径 /
+# 修改日期 / 大小。路径列不再是 Stretch，148 只是初值，用户可自由拖动。
+# 首列设计稿边界是 33px，但表头最小列宽为 36px（保护首列图标不被压扁），
+# 实际渲染恒为 36；默认值直接写 36，避免常量与实际列宽不一致。
+# 路径列 148 取自设计稿左栏 976 宽时吸收余量后的实测值。
+DEFAULT_COLUMN_WIDTHS = (36, 162, 191, 88, 83, 89, 148, 95, 84)
+
+# 列宽写入配置文件时的去抖时长（毫秒）：拖动过程中 sectionResized 每像素
+# 触发一次，静默这么久之后才落盘一次。
+COLUMN_WIDTH_SAVE_DELAY_MS = 300
+
+
 class FileListPanel(QWidget):
     """
     文件列表面板类
@@ -199,6 +214,7 @@ class FileListPanel(QWidget):
         order_changed: 当列表顺序改变时发出（通过拖拽）
         duplicate_count_changed: 当重复发票数量变化时发出，参数为重复数量
         _duplicate_check_result: 内部信号，用于传递重复检查结果到主线程
+        column_widths_changed: 列宽调整后发出，参数为九列宽度列表
     """
 
     selection_changed = Signal()
@@ -206,6 +222,9 @@ class FileListPanel(QWidget):
     order_changed = Signal()
     duplicate_count_changed = Signal(int)
     _duplicate_check_result = Signal(set)  # 内部信号，传递重复代码集合
+    # 列宽变更（去抖后）回调给上层，由主窗口负责写入配置文件；
+    # 面板自身不读写 config.json，避免配置路径耦合进 UI 组件。
+    column_widths_changed = Signal(list)
     
     def __init__(self, pdf_handler, on_file_added=None, parent=None):
         """
@@ -354,23 +373,36 @@ class FileListPanel(QWidget):
             header_item = self.table.horizontalHeaderItem(column)
             if header_item is not None:
                 header_item.setTextAlignment(align | Qt.AlignmentFlag.AlignVCenter)
-        # 列宽取自设计稿 01 的列边界（左列 976 宽）：眼睛 33 / 发票号码 162 /
-        # 文件名 191 / 金额 88 / 税额 83 / 开票日期 89 / 路径 148(自适应) /
-        # 修改日期 95 / 大小 84
+        # 列宽取自设计稿 01 的列边界（左列 976 宽），默认值见模块级
+        # DEFAULT_COLUMN_WIDTHS：眼睛 36 / 发票号码 162 / 文件名 191 /
+        # 金额 88 / 税额 83 / 开票日期 89 / 路径 148 / 修改日期 95 / 大小 84
         # 发票号码列由设计稿的 151px 微调到 162px：启用 Inter + OpenType tnum
         # 后 20 位等宽数字在 11px 下实测宽 140px，叠加 delegate 文本边距与
         # QSS padding 后 151px 会触发 ElideRight 省略号。增加的 11px 由路径列
-        # （Stretch）自动吸收，总列宽与 9 列结构不变。
-        fixed_widths = {0: 33, 1: 162, 2: 191, 3: 88, 4: 83, 5: 89, 7: 95, 8: 84}
+        # 的默认宽度吸收，总列宽与 9 列结构不变。
+        # 九列全部为 Interactive：用户可拖动分隔线改宽度，程序也能按默认值/
+        # 保存值设初值。路径列不再是 Stretch——用户既然手动定了宽度，再让
+        # 某列偷偷吸收余量会让人怀疑自己没拖准；窗口变宽时右侧留白，
+        # 变窄时由横向滚动条兜底。
         for column in range(9):
-            if column == 6:
-                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)  # 路径列吸收余量
-            else:
-                header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
-                self.table.setColumnWidth(column, fixed_widths[column])
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+            self.table.setColumnWidth(column, DEFAULT_COLUMN_WIDTHS[column])
         
         # 连接排序信号，当用户点击列标题排序时同步更新self.files列表
         header.sortIndicatorChanged.connect(self._on_sort_changed)
+
+        # 列宽调整：拖动分隔线实时生效，静默 300ms 后才回调一次上层写盘
+        self._column_width_timer = QTimer(self)
+        self._column_width_timer.setSingleShot(True)
+        self._column_width_timer.setInterval(COLUMN_WIDTH_SAVE_DELAY_MS)
+        self._column_width_timer.timeout.connect(self._flush_column_widths)
+        # 程序化设置列宽时置位，避免 sectionResized 反向触发又一次持久化
+        self._applying_column_widths = False
+        header.sectionResized.connect(self._on_section_resized)
+
+        # 表头右键菜单：恢复默认列宽（表格数据区的右键菜单仍走 _show_context_menu）
+        header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        header.customContextMenuRequested.connect(self._show_header_context_menu)
         
         # 首列（预览图标列）居中显示眼睛图标
         for row in range(self.table.rowCount()):
@@ -401,6 +433,127 @@ class FileListPanel(QWidget):
         self.table.viewport().installEventFilter(self)
         
         layout.addWidget(self.table)
+
+    def current_column_widths(self):
+        """
+        读取当前九列宽度
+
+        返回值:
+            list: 按列序排列的九个整数宽度
+        """
+        return [self.table.columnWidth(column) for column in range(9)]
+
+    def apply_column_widths(self, widths):
+        """
+        应用一组列宽
+
+        功能描述:
+            外部（主窗口）把配置文件里的列宽注入面板。九列宽度要么整体
+            采用，要么整体回落到 DEFAULT_COLUMN_WIDTHS：半新半旧的组合会让
+            布局看起来随机，比全用默认值更难解释。
+
+        参数:
+            widths: 长度为 9 的整数序列；缺失、类型错误或数值不可用时整体回落
+
+        返回值:
+            bool: 是否采用了传入值（False 表示已回落到默认值）
+        """
+        resolved = self._normalize_column_widths(widths)
+        adopted = resolved is not None
+        if not adopted:
+            resolved = DEFAULT_COLUMN_WIDTHS
+        self._applying_column_widths = True
+        try:
+            for column in range(9):
+                self.table.setColumnWidth(column, resolved[column])
+        finally:
+            self._applying_column_widths = False
+        self.sync_empty_overlay()
+        return adopted
+
+    @staticmethod
+    def _normalize_column_widths(widths):
+        """
+        校验并规范化列宽数据
+
+        参数:
+            widths: 待校验的列宽数据（可能来自配置文件的任意内容）
+
+        返回值:
+            tuple | None: 合法的九元组；不合法时返回 None 由调用方回落默认值
+        """
+        if not isinstance(widths, (list, tuple)) or len(widths) != 9:
+            return None
+        resolved = []
+        for value in widths:
+            if isinstance(value, bool) or not isinstance(value, int):
+                return None
+            if value <= 0:
+                return None
+            resolved.append(value)
+        return tuple(resolved)
+
+    def _on_section_resized(self, index, old_size, new_size):
+        """
+        列宽被拖动后触发（去抖入口）
+
+        功能描述:
+            ``sectionResized`` 在拖动过程中每像素触发一次，直接写盘会造成
+            大量磁盘 IO；这里只重置单次定时器，静默 300ms 后才回调上层一次。
+            同时重排空态投放带——列宽变化会改变内容宽度，不重排会错位。
+
+        参数:
+            index: 被调整的列索引
+            old_size: 调整前宽度
+            new_size: 调整后宽度
+        """
+        if self._applying_column_widths:
+            return
+        self.sync_empty_overlay()
+        self._column_width_timer.start()
+
+    def _flush_column_widths(self):
+        """把去抖后的当前列宽回调给上层"""
+        if self._applying_column_widths:
+            return
+        try:
+            self.column_widths_changed.emit(self.current_column_widths())
+        except RuntimeError:
+            # 面板已析构（定时器与面板同生命周期，极端时序下仍防御一次）
+            pass
+
+    def _show_header_context_menu(self, position):
+        """
+        表头右键菜单
+
+        功能描述:
+            仅承载「恢复默认列宽」。放表头是表格类应用的通行位置（Excel、
+            Numbers 同位置）；放操作条会稀释「添加文件/合并」的主次关系，
+            放状态栏则与「列宽是台账局部设置」不匹配。
+
+        参数:
+            position: 表头内的右键位置
+        """
+        menu = QMenu(self)
+        restore_action = QAction("恢复默认列宽", menu)
+        restore_action.triggered.connect(self.restore_default_column_widths)
+        menu.addAction(restore_action)
+        menu.exec(self.table.horizontalHeader().mapToGlobal(position))
+
+    def restore_default_column_widths(self):
+        """
+        恢复默认列宽
+
+        功能描述:
+            把九列宽度还原为 DEFAULT_COLUMN_WIDTHS 并立即回调一次上层，
+            使恢复结果同样被持久化（重启后仍是默认宽度）。
+        """
+        self.apply_column_widths(DEFAULT_COLUMN_WIDTHS)
+        self._column_width_timer.stop()
+        try:
+            self.column_widths_changed.emit(self.current_column_widths())
+        except RuntimeError:
+            pass
 
     def set_empty_overlay(self, widget):
         """

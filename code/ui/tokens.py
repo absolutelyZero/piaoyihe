@@ -823,10 +823,15 @@ QTextEdit {{
     font-family: {cn};
     font-size: {S['base']}px;
 }}
-QFrame#dialogHeader, QFrame#dialogFooter {{
+QFrame#dialogHeader {{
     background-color: {t['surface']};
     border: 1px solid {t['border']};
     border-radius: {RADIUS['card']}px;
+}}
+/* 页脚只是按钮容器：不画独立卡片，与内容区连成一片，避免出现第二道线框 */
+QFrame#dialogFooter {{
+    background: transparent;
+    border: none;
 }}
 /* 设计稿 02：对话框顶栏是白底 + 1px 底边（不是独立圆角卡片） */
 QFrame#dialogHeader {{

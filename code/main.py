@@ -155,7 +155,6 @@ def _run_gui_mode(
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import Qt, QTimer
     from ui.main_frame import MainWindow
-    from core.update_checker import check_updates_on_start
     from ui.tokens import apply_application_style
 
     # 启用高DPI支持
@@ -191,12 +190,10 @@ def _run_gui_mode(
         server_thread.start()
         app.aboutToQuit.connect(shutdown_event.set)
 
-    # 延迟检查更新，确保主窗口完全显示后再弹出更新提示
+    # 延迟触发后台检查更新：主窗口已完整显示后再发起，检查在子线程里跑，
+    # 发现新版本只把状态栏版本号改成「存在新版本」，不弹任何窗口。
     def delayed_check_update():
-        local_version_file = os.path.join(os.path.dirname(__file__), 'version.json')
-        config_file = os.path.join(os.path.dirname(__file__), 'config.json')
-        # 版本清单地址由 core.update_checker.VERSION_MANIFEST_URL 统一提供
-        check_updates_on_start(window, local_version_file, config_file)
+        window.start_background_update_check()
 
     # 延迟500毫秒后检查更新，确保主窗口已完全显示
     QTimer.singleShot(500, delayed_check_update)

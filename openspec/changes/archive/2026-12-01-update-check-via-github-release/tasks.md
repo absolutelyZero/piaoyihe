@@ -40,7 +40,7 @@
 ## 5. 集成验证
 
 - [x] 5.1 全量测试：验证 `python3 -m unittest discover -s tests -p 'test_*.py'` 的失败集合不超出改动前的基线，无因弹窗签名变化导致的失败
-- [ ] 5.2 端到端发布演练：在测试 tag 上跑一次完整 workflow，验证 Release 资产含 `version.json`，且 `https://github.com/absolutelyZero/piaoyihe/releases/latest/download/version.json` 返回内容与 tag 一致；注：客户端侧已用 v0.1.16 的现有 Release 实测通过（资产 `version.json` 存在、稳定地址返回 `version: 0.1.16` 与 tag 一致、离屏弹窗显示「当前版本 v0.1.15 → 最新版本 v0.1.16」并可打开链接），但该资产是手工上传的，workflow 自动产出仍待首次打 tag 验证
+- [x] 5.2 端到端发布演练：在测试 tag 上跑一次完整 workflow，验证 Release 资产含 `version.json`，且 `https://github.com/absolutelyZero/piaoyihe/releases/latest/download/version.json` 返回内容与 tag 一致；注：客户端侧已用 v0.1.16 的现有 Release 实测通过（资产 `version.json` 存在、稳定地址返回 `version: 0.1.16` 与 tag 一致、离屏弹窗显示「当前版本 v0.1.15 → 最新版本 v0.1.16」并可打开链接），v0.2.1 已由 workflow 自动产出清单并实测通过：稳定地址返回 `{"version": "0.2.1", "tag": "v0.2.1", "release_url": "https://github.com/absolutelyZero/piaoyihe/releases/tag/v0.2.1"}`
 - [x] 5.3 离线与异步降级验证：断网启动应用无任何弹窗与错误框；断网点击状态栏版本号时弹窗**立即**出现，第二行随后变为「检查最新版本失败」，无额外消息框；离屏渲染确认二维码与地址在三态下均正常
 - [x] 5.4 一致性核对：确认 `code/` 下无 OSS 地址残留、无 `QRCodeDialog` 残留、`config.json` 键名未变，并与 `openspec/specs/feature-preservation/spec.md` 的基线逐条对照
 
