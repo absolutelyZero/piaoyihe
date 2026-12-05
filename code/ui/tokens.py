@@ -996,16 +996,35 @@ QMenu {{
     color: {t['text_primary']};
     border: 1px solid {t['border']};
     border-radius: {RADIUS['control']}px;
-    padding: 6px;
+    padding: 5px 4px;
+    font-family: {cn};
+    font-size: {S['body']}px;
 }}
-QMenu::item {{ padding: 7px 20px; border-radius: {RADIUS['chip']}px; }}
+QMenu::item {{
+    padding: 7px 14px 7px 12px;
+    border-radius: {RADIUS['chip']}px;
+    font-family: {cn};
+    font-size: {S['body']}px;
+}}
 QMenu::item:selected {{ background-color: {t['selected_bg']}; color: {t['selected_text']}; }}
-QMenu::separator {{ height: 1px; background-color: {t['border']}; margin: 6px 4px; }}
+QMenu::separator {{ height: 1px; background-color: {t['border']}; margin: 5px 8px; }}
 QMenu::item#dangerAction {{ color: {t['danger']}; }}
+/* 菜单条目（IconMenuAction）：图标 + 文字，三端一致显示 */
+QWidget#iconMenuRow, QWidget#dangerMenuRow {{ background: transparent; }}
+QWidget#iconMenuRow:hover, QWidget#dangerMenuRow:hover {{ background-color: {t['selected_bg']}; border-radius: {RADIUS['chip']}px; }}
+QLabel#iconMenuLabel {{
+    color: {t['text_primary']};
+    font-family: {cn};
+    font-size: {S['body']}px;
+    font-weight: {W['regular']};
+    background: transparent;
+    border: none;
+}}
 QLabel#dangerMenuLabel {{
     color: {t['danger']};
+    font-family: {cn};
     font-size: {S['body']}px;
-    font-weight: {W['semibold']};
+    font-weight: {W['regular']};
     background: transparent;
     border: none;
 }}

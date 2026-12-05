@@ -26,20 +26,37 @@ from ui.theme import AppTheme
 from ui.tokens import numeric_font, header_font
 
 
-class DangerMenuAction(QWidgetAction):
-    """右键菜单中的危险级条目（删除），样式由全局 QSS 统一提供。"""
+class IconMenuAction(QWidgetAction):
+    """右键菜单条目：图标 + 文字，图标跨平台稳定显示。
 
-    def __init__(self, text, parent=None):
+    macOS 原生菜单默认不显示 QAction 图标，改用 QWidgetAction 承载真正的
+    QWidget，图标/文字/对齐在三端表现一致。危险条目传 danger=True 用红字。
+    点击 defaultWidget 任意位置时转发 triggered，行为与普通 QAction 一致。
+    """
+
+    def __init__(self, text, icon, parent=None, danger=False):
         super().__init__(parent)
         widget = QWidget()
+        widget.setObjectName("dangerMenuRow" if danger else "iconMenuRow")
         box = QHBoxLayout(widget)
         box.setContentsMargins(10, 6, 10, 6)
-        box.setSpacing(8)
+        box.setSpacing(10)
+        icon_label = QLabel()
+        icon_label.setFixedSize(18, 18)
+        icon_label.setPixmap(icon.pixmap(18, 18))
         caption = QLabel(text)
-        caption.setObjectName("dangerMenuLabel")
+        caption.setObjectName("dangerMenuLabel" if danger else "iconMenuLabel")
+        box.addWidget(icon_label)
         box.addWidget(caption)
         box.addStretch(1)
         self.setDefaultWidget(widget)
+
+        def _on_click(event):
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.trigger()
+            else:
+                QWidget.mousePressEvent(widget, event)
+        widget.mousePressEvent = _on_click
 
 
 class PreviewPopup(QFrame):
@@ -302,11 +319,32 @@ class FileListPanel(QWidget):
         返回值:
             QAction: 带有图标的动作
         """
-        action = QAction(text, parent or self)
-        icon = QIcon(self._icon_path(filename))
-        action.setIcon(icon)
-        return action
-    
+        return IconMenuAction(text, self._menu_icon(filename), parent or self)
+
+    def _menu_icon(self, filename, tint=None):
+        """把 res/icons 下的深色 SVG 着色为菜单可读颜色后返回 QIcon。
+
+        资源 SVG 默认是固定的 #333 描边，在深色主题下几乎不可见；这里把
+        描边替换为传入的色调（默认取主题主文字色），让同一套图标在浅色/
+        深色主题、以及危险条目上都能辨认。图标仍复用仓库现有资源。
+        """
+        tint = tint or self.theme.text_primary
+        try:
+            from PySide6.QtCore import QByteArray
+            from PySide6.QtSvg import QSvgRenderer
+            with open(self._icon_path(filename), "r", encoding="utf-8") as fh:
+                svg = fh.read().replace("#333", tint)
+            renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+            pixmap = QPixmap(18, 18)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            from PySide6.QtGui import QPainter
+            painter = QPainter(pixmap)
+            renderer.render(painter)
+            painter.end()
+            return QIcon(pixmap)
+        except Exception:
+            return QIcon(self._icon_path(filename))
+
     def _init_ui(self):
         """
         初始化用户界面
@@ -793,50 +831,32 @@ class FileListPanel(QWidget):
         # 选中当前行
         self.table.selectRow(visual_row)
         
-        # 创建菜单
+        # 创建菜单：样式统一由全局 QSS（ui/tokens.py 的 QMenu 规则）提供，
+        # 不再逐菜单 setStyleSheet，避免覆盖设计令牌、造成文字稀疏与错位。
         menu = QMenu(self)
-        menu.setStyleSheet(f"""
-            QMenu {{
-                background-color: {self.theme.card_bg};
-                border: 1px solid {self.theme.border};
-                border-radius: 6px;
-                padding: 6px;
-                color: {self.theme.text_primary};
-            }}
-            QMenu::item {{
-                padding: 8px 24px;
-                border-radius: 4px;
-            }}
-            QMenu::item:selected {{
-                background-color: {self.theme.selected_bg};
-                color: {self.theme.selected_text};
-            }}
-            QMenu::separator {{
-                height: 1px;
-                background-color: {self.theme.border};
-                margin: 6px 0px;
-            }}
-        """)
-        
-        # 添加"打开文件"动作
-        open_action = self._action_icon("打开文件", "文件夹-开_folder-open.svg")
+
+        # 每项使用语义匹配的图标；打开文件/在文件夹中显示/删除/导出各不相同，
+        # 并按当前主题着色，深浅色主题下都清晰可辨。
+        # 打开文件 -> 眼睛（预览）
+        open_action = self._action_icon("打开文件", "预览-打开_preview-open.svg")
         open_action.triggered.connect(lambda: self._open_file_at_row(data_row))
         menu.addAction(open_action)
 
-        # 添加"在文件夹中显示"动作
+        # 在文件夹中显示 -> 打开的文件夹
         show_in_folder_action = self._action_icon("在文件夹中显示", "文件夹-开_folder-open.svg")
         show_in_folder_action.triggered.connect(lambda: self._show_in_folder(data_row))
         menu.addAction(show_in_folder_action)
 
-        # 添加"删除"动作（危险级样式，行为与改造前一致）
-        delete_action = DangerMenuAction("删除", menu)
+        # 删除 -> 叉号（危险红图标 + 红字，行为与改造前一致）
+        delete_icon = self._menu_icon("关闭_close.svg", self.theme.danger)
+        delete_action = IconMenuAction("删除", delete_icon, menu, danger=True)
         delete_action.triggered.connect(self.delete_selected)
         menu.addAction(delete_action)
 
         menu.addSeparator()
 
-        # 添加"导出"动作
-        export_action = self._action_icon("导出列表", "保存硬盘_save-one.svg")
+        # 导出列表 -> 下载
+        export_action = self._action_icon("导出列表", "下载_download-four.svg")
         export_action.triggered.connect(lambda: self._export_file())
         menu.addAction(export_action)
         
