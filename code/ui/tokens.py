@@ -1028,6 +1028,14 @@ QLabel#dangerMenuLabel {{
     background: transparent;
     border: none;
 }}
+/* 菜单里「还有下一级」的提示箭头，与图标行同一行高、只用次级灰 */
+QLabel#menuChevron {{
+    color: {t['text_secondary']};
+    font-family: {cn};
+    font-size: {S['body']}px;
+    background: transparent;
+    border: none;
+}}
 QTabWidget::pane {{ border: 1px solid {t['border']}; background-color: {t['surface']}; }}
 QTabBar::tab {{
     background-color: {t['surface_alt']};

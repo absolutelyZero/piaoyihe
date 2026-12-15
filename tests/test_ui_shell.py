@@ -210,9 +210,11 @@ class UIShellTests(unittest.TestCase):
     def test_10_context_menu_danger_action(self):
         from PySide6.QtWidgets import QLabel
 
-        from ui.file_list import DangerMenuAction
+        from PySide6.QtGui import QIcon
 
-        action = DangerMenuAction("删除")
+        from ui.file_list import IconMenuAction
+
+        action = IconMenuAction("删除", QIcon(), danger=True)
         widget = action.defaultWidget()
         self.assertIsNotNone(widget)
         labels = [c for c in widget.findChildren(QLabel)

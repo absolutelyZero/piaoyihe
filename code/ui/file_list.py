@@ -17,10 +17,10 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, Signal, QUrl, QTimer, QPoint, QSize
 from PySide6.QtGui import (
-    QDesktopServices, QAction, QPixmap, QCursor, QIcon, QColor
+    QDesktopServices, QAction, QPixmap, QCursor, QIcon, QColor, QPainter, QTransform
 )
 from core.invoice_service import InvoiceService
-from core.pdf_handler import is_image_file
+from core.pdf_handler import is_image_file, normalize_rotation
 from core.ofd_converter import is_ofd_file, render_ofd_pages
 from ui.theme import AppTheme
 from ui.tokens import numeric_font, header_font
@@ -109,18 +109,20 @@ class PreviewPopup(QFrame):
         
         self.current_file = None
     
-    def show_preview(self, file_path, global_pos):
+    def show_preview(self, file_path, global_pos, rotation=0):
         """
         显示指定文件的预览
-        
+
         参数:
             file_path: PDF文件路径
             global_pos: 浮窗显示的全局位置
+            rotation: 该发票的单张顺时针角度（0/90/180/270）
         """
         if not os.path.exists(file_path):
             return
-        
+
         self.current_file = file_path
+        rotation = normalize_rotation(rotation)
 
         try:
             # 图片文件直接用 QPixmap 加载；OFD 文件先渲染为图片再加载
@@ -136,6 +138,8 @@ class PreviewPopup(QFrame):
             if pixmap is not None:
                 if pixmap.isNull():
                     raise ValueError("图片加载失败")
+
+                pixmap = self._rotate_pixmap(pixmap, rotation)
 
                 # 缩放图片以适应浮窗大小（保持宽高比）
                 scaled_pixmap = pixmap.scaled(
@@ -170,6 +174,8 @@ class PreviewPopup(QFrame):
             pixmap.loadFromData(img_data)
             
             doc.close()
+
+            pixmap = self._rotate_pixmap(pixmap, rotation)
             
             # 缩放图片以适应浮窗大小（保持宽高比）- 增大尺寸
             scaled_pixmap = pixmap.scaled(
@@ -194,6 +200,17 @@ class PreviewPopup(QFrame):
         self.move(global_pos)
         self.show()
         self.raise_()
+
+    @staticmethod
+    def _rotate_pixmap(pixmap, rotation):
+        """按顺时针角度旋转预览图（Qt 坐标系下正角为顺时针）"""
+        angle = normalize_rotation(rotation)
+        if angle == 0 or pixmap.isNull():
+            return pixmap
+        return pixmap.transformed(
+            QTransform().rotate(angle),
+            Qt.TransformationMode.SmoothTransformation
+        )
     
     def hide_preview(self):
         """
@@ -215,6 +232,9 @@ DEFAULT_COLUMN_WIDTHS = (36, 162, 191, 88, 83, 89, 148, 95, 84)
 # 列宽写入配置文件时的去抖时长（毫秒）：拖动过程中 sectionResized 每像素
 # 触发一次，静默这么久之后才落盘一次。
 COLUMN_WIDTH_SAVE_DELAY_MS = 300
+
+# 单张发票每次旋转的步长（顺时针角度）
+ROTATION_STEP = 90
 
 
 class FileListPanel(QWidget):
@@ -242,6 +262,8 @@ class FileListPanel(QWidget):
     # 列宽变更（去抖后）回调给上层，由主窗口负责写入配置文件；
     # 面板自身不读写 config.json，避免配置路径耦合进 UI 组件。
     column_widths_changed = Signal(list)
+    # 单张发票的旋转角度发生变化（角度随行保存，不写入配置）
+    rotation_changed = Signal()
     
     def __init__(self, pdf_handler, on_file_added=None, parent=None):
         """
@@ -345,6 +367,99 @@ class FileListPanel(QWidget):
         except Exception:
             return QIcon(self._icon_path(filename))
 
+
+    def _preview_tooltip(self, rotation):
+        """首列预览图标的 tooltip，已旋转时写明当前角度"""
+        angle = normalize_rotation(rotation)
+        if angle == 0:
+            return "悬停查看预览"
+        return f"悬停查看预览 · 已顺时针旋转 {angle}°"
+
+    def _preview_icon(self, rotation=0):
+        """
+        首列预览图标
+
+        功能描述:
+            未旋转时直接返回眼睛图标；已旋转时在右下角叠加着色后的
+            「刷新」图标作为方向角标，颜色随主题 accent 令牌变化。
+        """
+        eye_path = self._icon_path("预览-打开_preview-open.svg")
+        angle = normalize_rotation(rotation)
+        if angle == 0 or not os.path.exists(eye_path):
+            return QIcon(eye_path)
+
+        base = QIcon(eye_path).pixmap(QSize(16, 16))
+        badge = QIcon(self._icon_path("刷新_refresh.svg")).pixmap(QSize(10, 10))
+        if base.isNull() or badge.isNull():
+            return QIcon(eye_path)
+
+        # 先把角标着色为主题主色，再叠到眼睛图标右下角
+        tinted = QPixmap(badge.size())
+        tinted.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(tinted)
+        painter.drawPixmap(0, 0, badge)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+        painter.fillRect(tinted.rect(), QColor(self.theme.tokens["accent"]))
+        painter.end()
+
+        composed = QPixmap(16, 16)
+        composed.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(composed)
+        painter.drawPixmap(0, 0, base)
+        painter.drawPixmap(6, 6, tinted)
+        painter.end()
+        return QIcon(composed)
+
+    def _build_preview_item(self, file_info):
+        """构造首列预览单元格（图标、对齐、角度提示）"""
+        rotation = normalize_rotation(file_info.get('rotation', 0))
+        item = QTableWidgetItem()
+        item.setIcon(self._preview_icon(rotation))
+        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        item.setToolTip(self._preview_tooltip(rotation))
+        return item
+
+    def get_file_rotation(self, row):
+        """读取指定行的单张旋转角度，越界返回 0"""
+        if row < 0 or row >= len(self.files):
+            return 0
+        return normalize_rotation(self.files[row].get('rotation', 0))
+
+    def set_file_rotation(self, row, angle):
+        """
+        设置指定行的单张旋转角度
+
+        参数:
+            row: 文件所在的行索引（与 self.files 对齐）
+            angle: 目标角度，自动归一到 0/90/180/270
+
+        返回值:
+            bool: 行号无效返回 False；角度未变化或写入成功返回 True
+        """
+        if row < 0 or row >= len(self.files):
+            return False
+        rotation = normalize_rotation(angle)
+        if rotation == normalize_rotation(self.files[row].get('rotation', 0)):
+            return True
+        self.files[row]['rotation'] = rotation
+        self._refresh_rotation_cell(row)
+        self.rotation_changed.emit()
+        return True
+
+    def _refresh_rotation_cell(self, row):
+        """刷新单行的首列图标与 tooltip（以及正在显示的悬浮预览）"""
+        if row < 0 or row >= len(self.files) or row >= self.table.rowCount():
+            return
+        item = self._build_preview_item(self.files[row])
+        self.table.setItem(row, 0, item)
+        if self.hover_row == row and self.preview_popup.isVisible():
+            self._show_preview_popup()
+
+    def _refresh_rotation_icons(self):
+        """按当前主题重绘所有行的首列方向角标"""
+        for row in range(min(len(self.files), self.table.rowCount())):
+            self.table.setItem(row, 0, self._build_preview_item(self.files[row]))
+    
     def _init_ui(self):
         """
         初始化用户界面
@@ -671,6 +786,7 @@ class FileListPanel(QWidget):
         try:
             self._apply_header_colors()
             self._apply_financial_cell_style()
+            self._refresh_rotation_icons()
         except Exception:
             pass
     
@@ -734,6 +850,7 @@ class FileListPanel(QWidget):
         """
         if self.hover_row >= 0 and self.hover_row < len(self.files):
             file_path = self.files[self.hover_row]['path']
+            rotation = normalize_rotation(self.files[self.hover_row].get('rotation', 0))
             
             # 计算浮窗位置（在鼠标右侧显示）
             cursor_pos = QCursor.pos()
@@ -750,7 +867,7 @@ class FileListPanel(QWidget):
                 if popup_pos.y() < screen_geo.top():
                     popup_pos.setY(screen_geo.top() + 10)
             
-            self.preview_popup.show_preview(file_path, popup_pos)
+            self.preview_popup.show_preview(file_path, popup_pos, rotation)
     
     def _on_selection_changed(self):
         """
@@ -834,11 +951,28 @@ class FileListPanel(QWidget):
         # 创建菜单：样式统一由全局 QSS（ui/tokens.py 的 QMenu 规则）提供，
         # 不再逐菜单 setStyleSheet，避免覆盖设计令牌、造成文字稀疏与错位。
         menu = QMenu(self)
+        self._populate_context_menu(menu, data_row)
 
+        # 显示菜单
+        menu.exec(self.table.viewport().mapToGlobal(position))
+
+    def _populate_context_menu(self, menu, data_row):
+        """
+        向右键菜单填充动作
+
+        功能描述:
+            保持既有四项（打开文件、在文件夹中显示、删除、导出列表）不变，
+            另加「旋转」子菜单；抽成方法便于离屏测试菜单结构。
+
+        参数:
+            menu: 已应用样式的 QMenu
+            data_row: 右键命中行在 self.files 中的索引
+        """
         # 每项使用语义匹配的图标；打开文件/在文件夹中显示/删除/导出各不相同，
         # 并按当前主题着色，深浅色主题下都清晰可辨。
         # 打开文件 -> 眼睛（预览）
         open_action = self._action_icon("打开文件", "预览-打开_preview-open.svg")
+
         open_action.triggered.connect(lambda: self._open_file_at_row(data_row))
         menu.addAction(open_action)
 
@@ -847,9 +981,43 @@ class FileListPanel(QWidget):
         show_in_folder_action.triggered.connect(lambda: self._show_in_folder(data_row))
         menu.addAction(show_in_folder_action)
 
+        # 「旋转」子菜单：只作用于右键选中的这一张发票
+        current_angle = normalize_rotation(self.files[data_row].get('rotation', 0))
+        rotate_menu = QMenu(
+            f"旋转（当前 {current_angle}°）" if current_angle else "旋转",
+            menu
+        )
+        rotate_menu.setIcon(self._menu_icon("刷新_refresh.svg"))
+
+        rotate_cw = self._action_icon("顺时针旋转 90°", "刷新_refresh.svg", rotate_menu)
+        rotate_cw.triggered.connect(
+            lambda: self.set_file_rotation(data_row, current_angle + ROTATION_STEP)
+        )
+        rotate_menu.addAction(rotate_cw)
+
+        rotate_ccw = self._action_icon("逆时针旋转 90°", "刷新_refresh.svg", rotate_menu)
+        rotate_ccw.triggered.connect(
+            lambda: self.set_file_rotation(data_row, current_angle - ROTATION_STEP)
+        )
+        rotate_menu.addAction(rotate_ccw)
+
+        rotate_half = self._action_icon("旋转 180°", "刷新_refresh.svg", rotate_menu)
+        rotate_half.triggered.connect(
+            lambda: self.set_file_rotation(data_row, current_angle + 180)
+        )
+        rotate_menu.addAction(rotate_half)
+
+        rotate_reset = self._action_icon("恢复原方向", "刷新_refresh.svg", rotate_menu)
+        rotate_reset.setEnabled(current_angle != 0)
+        rotate_reset.triggered.connect(lambda: self.set_file_rotation(data_row, 0))
+        rotate_menu.addAction(rotate_reset)
+
+        menu.addMenu(rotate_menu)
+
         # 删除 -> 叉号（危险红图标 + 红字，行为与改造前一致）
         delete_icon = self._menu_icon("关闭_close.svg", self.theme.danger)
         delete_action = IconMenuAction("删除", delete_icon, menu, danger=True)
+
         delete_action.triggered.connect(self.delete_selected)
         menu.addAction(delete_action)
 
@@ -859,10 +1027,7 @@ class FileListPanel(QWidget):
         export_action = self._action_icon("导出列表", "下载_download-four.svg")
         export_action.triggered.connect(lambda: self._export_file())
         menu.addAction(export_action)
-        
-        # 显示菜单
-        menu.exec(self.table.viewport().mapToGlobal(position))
-    
+
     def _open_file_at_row(self, row):
         """
         打开指定行的文件
@@ -1091,11 +1256,8 @@ class FileListPanel(QWidget):
             row = self.table.rowCount()
             self.table.insertRow(row)
 
-            # 预览图标列
-            preview_item = QTableWidgetItem()
-            preview_item.setIcon(QIcon(self._icon_path("预览-打开_preview-open.svg")))
-            preview_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            preview_item.setToolTip("悬停查看预览")
+            # 预览图标列（含单张旋转角标与角度提示）
+            preview_item = self._build_preview_item(file_info)
 
             # 发票号码列（第1列）
             code_item = QTableWidgetItem(file_info.get('invoice_code', ''))
@@ -1164,7 +1326,8 @@ class FileListPanel(QWidget):
                 'tax_amount': 0.0,
                 'path': file_path,
                 'mod_time': mod_time_str,
-                'size': f"{file_size:.2f} KB"
+                'size': f"{file_size:.2f} KB",
+                'rotation': 0
             }
 
         amount = pdf_handler.extract_amount(file_path)
@@ -1180,7 +1343,8 @@ class FileListPanel(QWidget):
             'tax_amount': tax_amount,
             'path': file_path,
             'mod_time': mod_time_str,
-            'size': f"{file_size:.2f} KB"
+            'size': f"{file_size:.2f} KB",
+            'rotation': 0
         }
 
     def add_file_info(self, file_info):
@@ -1215,11 +1379,8 @@ class FileListPanel(QWidget):
         file_path = file_info['path']
         mod_time_str = file_info['mod_time']
 
-        # 预览图标列
-        preview_item = QTableWidgetItem()
-        preview_item.setIcon(QIcon(self._icon_path("预览-打开_preview-open.svg")))
-        preview_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-        preview_item.setToolTip("悬停查看预览")
+        # 预览图标列（含单张旋转角标与角度提示）
+        preview_item = self._build_preview_item(file_info)
 
         # 发票代码列（第1列）
         code_item = QTableWidgetItem(invoice_code)
@@ -1326,19 +1487,16 @@ class FileListPanel(QWidget):
             return None
         return self.files[current_row]['path']
     
-    def get_all_files(self, sort_by='list', selected_only=False):
+    def _sorted_file_infos(self, sort_by='list', selected_only=False):
         """
-        获取所有文件路径列表
-        
-        功能描述:
-            根据指定排序方式返回文件路径列表
-        
+        按指定排序方式返回文件信息字典列表
+
         参数:
-            sort_by: 排序方式，可选值：'list'（列表顺序）, 'date'（开票日期）, 'amount'（开票金额）
+            sort_by: 排序方式，'list' / 'date' / 'amount'
             selected_only: 是否只返回选中的文件
-            
+
         返回值:
-            list: 排序后的文件路径列表
+            list[dict]: 排序后的文件信息字典
         """
         if selected_only:
             current_row = self.table.currentRow()
@@ -1347,13 +1505,54 @@ class FileListPanel(QWidget):
             files_to_sort = [self.files[current_row]]
         else:
             files_to_sort = self.files.copy()
-        
+
         if sort_by == 'date':
             files_to_sort.sort(key=lambda x: x['invoice_date'])
         elif sort_by == 'amount':
             files_to_sort.sort(key=lambda x: x['amount'])
-        
-        return [file_info['path'] for file_info in files_to_sort]
+
+        return files_to_sort
+
+    def get_all_files(self, sort_by='list', selected_only=False):
+        """
+        获取所有文件路径列表
+
+        功能描述:
+            根据指定排序方式返回文件路径列表
+
+        参数:
+            sort_by: 排序方式，可选值：'list'（列表顺序）, 'date'（开票日期）, 'amount'（开票金额）
+            selected_only: 是否只返回选中的文件
+
+        返回值:
+            list: 排序后的文件路径列表
+        """
+        return [
+            file_info['path']
+            for file_info in self._sorted_file_infos(sort_by, selected_only)
+        ]
+
+    def get_render_items(self, sort_by='list'):
+        """
+        获取带单张旋转角度的渲染条目
+
+        功能描述:
+            供右侧预览、合并与打印使用；排序顺序与 ``get_all_files``
+            完全一致，每项为独立字典，便于「一式两份」时复制。
+
+        参数:
+            sort_by: 排序方式，'list' / 'date' / 'amount'
+
+        返回值:
+            list[dict]: [{'path': 路径, 'rotation': 顺时针角度}, ...]
+        """
+        return [
+            {
+                'path': file_info['path'],
+                'rotation': normalize_rotation(file_info.get('rotation', 0)),
+            }
+            for file_info in self._sorted_file_infos(sort_by, selected_only=False)
+        ]
     
     def get_sorted_files(self, sort_by='list'):
         """
@@ -1477,11 +1676,8 @@ class FileListPanel(QWidget):
             row = self.table.rowCount()
             self.table.insertRow(row)
 
-            # 预览图标列
-            preview_item = QTableWidgetItem()
-            preview_item.setIcon(QIcon(self._icon_path("预览-打开_preview-open.svg")))
-            preview_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            preview_item.setToolTip("悬停查看预览")
+            # 预览图标列（含单张旋转角标与角度提示）
+            preview_item = self._build_preview_item(file_info)
 
             # 发票代码列（第1列）
             code_item = QTableWidgetItem(file_info.get('invoice_code', ''))

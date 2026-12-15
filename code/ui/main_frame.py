@@ -133,6 +133,8 @@ class MainWindow(QMainWindow):
         # 台账面板在 build_shell 里创建，列宽回调也只能在这里连接；
         # 面板自身不读写 config.json，读写都收在 MainWindow。
         self.file_list.column_widths_changed.connect(self._on_column_widths_changed)
+        # 单张发票旋转后不写配置，只需按预览去抖刷新右侧预览。
+        self.file_list.rotation_changed.connect(self._on_rotation_changed)
         # 台账面板在 build_shell 里才创建，创建后必须再同步一次主题，
         # 否则首帧会残留 FileListPanel 自行探测到的系统主题色。
         self._sync_list_theme()
@@ -735,6 +737,21 @@ class MainWindow(QMainWindow):
         
         # 刷新预览
         self._update_preview()
+
+    def _on_rotation_changed(self):
+        """
+        单张发票旋转后的预览刷新
+
+        功能描述:
+            旋转只影响渲染方向，不写入配置文件；沿用预览去抖定时器，
+            连续点击旋转时只重建一次右侧预览，不触发 _save_config。
+        """
+        if self.preview_timer:
+            self.preview_timer.stop()
+        self.preview_timer = QTimer(self)
+        self.preview_timer.setSingleShot(True)
+        self.preview_timer.timeout.connect(self._update_preview)
+        self.preview_timer.start(300)
     
     def _update_preview(self):
         """
@@ -878,16 +895,13 @@ class MainWindow(QMainWindow):
             layout_config = self._get_current_layout()
             mode = self.mode_combo.currentText()
             sort_by = self._get_current_sort_by()
-            
-            # 根据排序方式获取文件列表（全部文件）
-            if sort_by == 'list':
-                files_to_preview = files
-            else:
-                files_to_preview = self.file_list.get_sorted_files(sort_by)
-            
-            # 如果勾选了一式两份，将每个文件复制一份
+
+            # 获取带单张旋转角度的渲染条目（排序顺序与列表一致）
+            files_to_preview = self.file_list.get_render_items(sort_by)
+
+            # 如果勾选了一式两份，将每个文件复制一份（复制字典，避免共享可变状态）
             if hasattr(self, 'duplicate_copy_checkbox') and self.duplicate_copy_checkbox.isChecked():
-                files_to_preview = [f for f in files_to_preview for _ in range(2)]
+                files_to_preview = [dict(item) for item in files_to_preview for _ in range(2)]
             
             # 预览只需生成第一页，限制参与合并的文件数量以提升性能
             # 第一页最多只需要 rows * cols 个源页面
@@ -1184,15 +1198,12 @@ class MainWindow(QMainWindow):
         # 获取排序方式
         sort_by = self._get_current_sort_by()
 
-        # 根据排序方式获取文件列表
-        if sort_by == 'list':
-            sorted_files = files
-        else:
-            sorted_files = self.file_list.get_sorted_files(sort_by)
+        # 获取带单张旋转角度的渲染条目，排序顺序与列表一致
+        sorted_files = self.file_list.get_render_items(sort_by)
 
-        # 如果勾选了一式两份，将每个文件复制一份
+        # 如果勾选了一式两份，将每个文件复制一份（复制字典）
         if hasattr(self, 'duplicate_copy_checkbox') and self.duplicate_copy_checkbox.isChecked():
-            sorted_files = [f for f in sorted_files for _ in range(2)]
+            sorted_files = [dict(item) for item in sorted_files for _ in range(2)]
 
         # 进入合并状态：禁用按钮、显示进度条
         self.merge_btn.setEnabled(False)
@@ -1324,15 +1335,12 @@ class MainWindow(QMainWindow):
             layout_config = self._get_current_layout()
             sort_by = self._get_current_sort_by()
             
-            # 根据排序方式获取文件列表
-            if sort_by == 'list':
-                sorted_files = files
-            else:
-                sorted_files = self.file_list.get_sorted_files(sort_by)
+            # 获取带单张旋转角度的渲染条目
+            sorted_files = self.file_list.get_render_items(sort_by)
             
-            # 如果勾选了一式两份，将每个文件复制一份
+            # 如果勾选了一式两份，将每个文件复制一份（复制字典）
             if hasattr(self, 'duplicate_copy_checkbox') and self.duplicate_copy_checkbox.isChecked():
-                sorted_files = [f for f in sorted_files for _ in range(2)]
+                sorted_files = [dict(item) for item in sorted_files for _ in range(2)]
             
             invoices_per_page = layout_config['rows'] * layout_config['cols']
             self.pdf_handler.merge_pdfs(

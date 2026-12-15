@@ -25,7 +25,7 @@ a = Analysis(
     ['code\\main.py'],
     # pathex 由 scripts/patch_spec.py 在打包前写入当前仓库的绝对路径
     # （ui/core 是 code/ 下的顶层包，缺少 code 目录会打出 No module named 'ui'）
-    pathex=[],
+    pathex=[r'D:\minipro\piaoyihe\piaoyihe', r'D:\minipro\piaoyihe\piaoyihe\code'],
     binaries=[],
     datas=[
         ('code\\res\\logo3.png', 'res'),

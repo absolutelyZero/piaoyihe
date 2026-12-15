@@ -20,6 +20,7 @@ PiaoYiHe (票易合) is a cross-platform desktop application built with Python +
 - File list display: File name, amount, invoice date, path, modification date, size
 - **File Management**: Support move up/down to adjust order, context menu (open file, show in folder)
 - **Adjustable Columns**: Drag header separators to resize ledger columns; widths are remembered across restarts, and right-clicking the header offers "Restore Default Column Widths"
+- **Per-invoice Rotation**: Right-click a ledger row to rotate only that invoice (90° clockwise, 90° counter-clockwise, 180°, or reset); preview, merge and print follow the angle without modifying the source file or config
 - Support delete selected and delete all operations
 - **Batch Rename**: Support custom rules for batch renaming based on invoice fields (invoice type, invoice number, product type, invoice date, buyer name, seller name, amount)
 - Support direct printing after merging
@@ -41,13 +42,14 @@ PiaoYiHe (票易合) is a cross-platform desktop application built with Python +
 #### Usage Instructions
 
 1. **Add Files**: Drag PDF invoice files into the window, or click the "Add" button
-2. **Select Layout**: Choose the appropriate layout according to your needs
-3. **Batch Rename**: Click the "Rename" button, configure rules, and batch rename files
+2. **Correct Orientation**: If an invoice is sideways or upside down, right-click its row and choose "Rotate" (90° clockwise, 90° counter-clockwise, 180°, or reset). The row badge and hover preview follow the angle, and merge/print output respects it.
+3. **Select Layout**: Choose the appropriate layout according to your needs
+4. **Batch Rename**: Click the "Rename" button, configure rules, and batch rename files
    - Supported fields: Invoice type, Product type, Invoice date, Buyer name, Seller name, Amount
    - Example rule: `{BuyerName}-{InvoiceDate}-{ProductType}`
-4. **View Statistics**: The right panel displays file count and amount statistics
-5. **Merge Files**: Click the "Merge PDF" button to generate the merged PDF
-6. **Print Output**: Check the "Print after merge" checkbox to print directly
+5. **View Statistics**: The right panel displays file count and amount statistics
+6. **Merge Files**: Click the "Merge PDF" button to generate the merged PDF
+7. **Print Output**: Check the "Print after merge" checkbox to print directly
 
 #### MCP Server Usage
 
