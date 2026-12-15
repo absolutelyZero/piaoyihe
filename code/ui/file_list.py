@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget, QTableWidget, QVBoxLayout, QHBoxLayout, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QMenu, QLabel, QFrame, QWidgetAction
 )
-from PySide6.QtCore import Qt, Signal, QUrl, QTimer, QPoint, QSize
+from PySide6.QtCore import Qt, Signal, QUrl, QTimer, QPoint, QSize, QRectF
 from PySide6.QtGui import (
     QDesktopServices, QAction, QPixmap, QCursor, QIcon, QColor, QPainter, QTransform
 )
@@ -31,10 +31,12 @@ class IconMenuAction(QWidgetAction):
 
     macOS 原生菜单默认不显示 QAction 图标，改用 QWidgetAction 承载真正的
     QWidget，图标/文字/对齐在三端表现一致。危险条目传 danger=True 用红字。
+    has_submenu=True 时右侧补一个「›」提示还有下一级菜单：子菜单仍用
+    ``setMenu()`` 交给 QMenu，悬停/点击/方向键都由 Qt 原生处理。
     点击 defaultWidget 任意位置时转发 triggered，行为与普通 QAction 一致。
     """
 
-    def __init__(self, text, icon, parent=None, danger=False):
+    def __init__(self, text, icon, parent=None, danger=False, has_submenu=False):
         super().__init__(parent)
         widget = QWidget()
         widget.setObjectName("dangerMenuRow" if danger else "iconMenuRow")
@@ -49,14 +51,36 @@ class IconMenuAction(QWidgetAction):
         box.addWidget(icon_label)
         box.addWidget(caption)
         box.addStretch(1)
+        if has_submenu:
+            chevron = QLabel("›")
+            chevron.setObjectName("menuChevron")
+            chevron.setAlignment(
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+            )
+            box.addWidget(chevron)
         self.setDefaultWidget(widget)
+        # QWidgetAction 的文本是辅助技术可读的唯一来源，也是 setMenu() 时
+        # Qt 用来填子菜单标题的值（QWidgetAction::setMenu 会用 text() 覆盖标题）。
+        self.setText(text)
+        self._row_widget = widget
 
         def _on_click(event):
             if event.button() == Qt.MouseButton.LeftButton:
-                self.trigger()
+                self.activate_row()
             else:
                 QWidget.mousePressEvent(widget, event)
         widget.mousePressEvent = _on_click
+
+    def activate_row(self):
+        """点击行时：有子菜单就弹出，否则按普通条目触发"""
+        submenu = self.menu()
+        if submenu is None:
+            self.trigger()
+            return
+        widget = self._row_widget
+        submenu.popup(
+            widget.mapToGlobal(QPoint(widget.width(), 0))
+        )
 
 
 class PreviewPopup(QFrame):
@@ -236,6 +260,15 @@ COLUMN_WIDTH_SAVE_DELAY_MS = 300
 # 单张发票每次旋转的步长（顺时针角度）
 ROTATION_STEP = 90
 
+# 首列预览图标的构成：24px 画布内居中放 16px 眼睛，右下角留 8px 给方向角标。
+# 眼睛固定居中（不随角标移动），所以已旋转行与未旋转行的眼睛像素位置完全一致，
+# 台账首列的图标不会因为加了角标而错位；角标画在画布右下角、不压住眼睛图形。
+PREVIEW_ICON_SIZE = 24
+PREVIEW_EYE_SIZE = 16
+PREVIEW_BADGE_SIZE = 8
+PREVIEW_EYE_OFFSET = (PREVIEW_ICON_SIZE - PREVIEW_EYE_SIZE) // 2
+PREVIEW_BADGE_OFFSET = PREVIEW_ICON_SIZE - PREVIEW_BADGE_SIZE - 1
+
 
 class FileListPanel(QWidget):
     """
@@ -329,7 +362,7 @@ class FileListPanel(QWidget):
         """
         return os.path.join(self.icon_dir, filename)
 
-    def _action_icon(self, text, filename, parent=None):
+    def _action_icon(self, text, filename, parent=None, has_submenu=False):
         """
         创建带SVG图标的QAction
 
@@ -337,11 +370,14 @@ class FileListPanel(QWidget):
             text: 动作文本
             filename: 图标文件名
             parent: 父对象
+            has_submenu: 是否为带下一级菜单的入口（右侧显示「›」）
 
         返回值:
             QAction: 带有图标的动作
         """
-        return IconMenuAction(text, self._menu_icon(filename), parent or self)
+        return IconMenuAction(
+            text, self._menu_icon(filename), parent or self, has_submenu=has_submenu
+        )
 
     def _menu_icon(self, filename, tint=None):
         """把 res/icons 下的深色 SVG 着色为菜单可读颜色后返回 QIcon。
@@ -375,40 +411,80 @@ class FileListPanel(QWidget):
             return "悬停查看预览"
         return f"悬停查看预览 · 已顺时针旋转 {angle}°"
 
+    @staticmethod
+    def _render_svg_icon(file_path, size, tint=None, stroke_width=None):
+        """
+        把 SVG 按指定像素尺寸渲染成 QPixmap（可选着色 / 加粗描边）
+
+        参数:
+            file_path: SVG 文件路径
+            size: 目标正方形边长（像素）
+            tint: 可选颜色（如 '#1A56A8'），传入后把描边整体替换为该色
+            stroke_width: 可选描边宽度，小尺寸下细描边会发虚，需要加粗
+
+        返回值:
+            QPixmap: 渲染结果；文件缺失或无 QtSvg 时返回空 QPixmap
+        """
+        try:
+            from PySide6.QtCore import QByteArray
+            from PySide6.QtSvg import QSvgRenderer
+
+            with open(file_path, "r", encoding="utf-8") as fh:
+                svg = fh.read()
+            if tint:
+                svg = svg.replace("#333", tint)
+            if stroke_width:
+                svg = svg.replace('stroke-width="4"', f'stroke-width="{stroke_width}"')
+            renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+            pixmap = QPixmap(size, size)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+            renderer.render(painter, QRectF(0, 0, size, size))
+            painter.end()
+            return pixmap
+        except Exception:
+            return QPixmap()
+
     def _preview_icon(self, rotation=0):
         """
-        首列预览图标
+        首列预览图标（眼睛居中 + 右下角方向角标）
 
         功能描述:
-            未旋转时直接返回眼睛图标；已旋转时在右下角叠加着色后的
-            「刷新」图标作为方向角标，颜色随主题 accent 令牌变化。
+            眼睛固定渲染为 PREVIEW_EYE_SIZE 并在 PREVIEW_ICON_SIZE 画布内
+            居中；角标只占用画布右下角的空白区域，因此未旋转行与已旋转行
+            的眼睛像素位置完全一致，首列图标在台账里始终对齐。角标自身
+            按主题 accent 令牌着色，深浅主题切换后随之重绘。
         """
         eye_path = self._icon_path("预览-打开_preview-open.svg")
         angle = normalize_rotation(rotation)
-        if angle == 0 or not os.path.exists(eye_path):
+        if not os.path.exists(eye_path):
             return QIcon(eye_path)
 
-        base = QIcon(eye_path).pixmap(QSize(16, 16))
-        badge = QIcon(self._icon_path("刷新_refresh.svg")).pixmap(QSize(10, 10))
-        if base.isNull() or badge.isNull():
+        eye = self._render_svg_icon(eye_path, PREVIEW_EYE_SIZE)
+        if eye.isNull():
             return QIcon(eye_path)
 
-        # 先把角标着色为主题主色，再叠到眼睛图标右下角
-        tinted = QPixmap(badge.size())
-        tinted.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(tinted)
-        painter.drawPixmap(0, 0, badge)
-        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-        painter.fillRect(tinted.rect(), QColor(self.theme.tokens["accent"]))
-        painter.end()
+        canvas = QPixmap(PREVIEW_ICON_SIZE, PREVIEW_ICON_SIZE)
+        canvas.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(canvas)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        painter.drawPixmap(PREVIEW_EYE_OFFSET, PREVIEW_EYE_OFFSET, eye)
 
-        composed = QPixmap(16, 16)
-        composed.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(composed)
-        painter.drawPixmap(0, 0, base)
-        painter.drawPixmap(6, 6, tinted)
+        if angle:
+            badge = self._render_svg_icon(
+                self._icon_path("刷新_refresh.svg"),
+                PREVIEW_BADGE_SIZE,
+                tint=self.theme.tokens["accent"],
+                # 8px 下原始 4 的描边只剩 1px 不到，加粗到 6 才看得出旋转箭头
+                stroke_width=6,
+            )
+            if not badge.isNull():
+                painter.drawPixmap(PREVIEW_BADGE_OFFSET, PREVIEW_BADGE_OFFSET, badge)
         painter.end()
-        return QIcon(composed)
+        return QIcon(canvas)
 
     def _build_preview_item(self, file_info):
         """构造首列预览单元格（图标、对齐、角度提示）"""
@@ -504,6 +580,8 @@ class FileListPanel(QWidget):
         # 设计稿：数据行高 38、表头高 34（表头高度由 QSS min-height 控制）
         self.table.verticalHeader().setDefaultSectionSize(38)
         self.table.verticalHeader().setMinimumSectionSize(38)
+        # 首列图标按 24px 画布显示（眼睛居中 + 右下角角标），不缩放，避免角标糊掉
+        self.table.setIconSize(QSize(PREVIEW_ICON_SIZE, PREVIEW_ICON_SIZE))
 
         # 设置列宽调整模式（按设计稿 req/ui/01 的实测列边界固定，路径列吸收剩余宽度）
         header = self.table.horizontalHeader()
@@ -981,13 +1059,13 @@ class FileListPanel(QWidget):
         show_in_folder_action.triggered.connect(lambda: self._show_in_folder(data_row))
         menu.addAction(show_in_folder_action)
 
-        # 「旋转」子菜单：只作用于右键选中的这一张发票
+        # 「旋转」子菜单：只作用于右键选中的这一张发票。
+        # 入口本身也走 IconMenuAction 行控件，与其余三项共用同一套内边距/图标尺寸/
+        # 间距，图标与文字逐像素对齐；子菜单通过 setMenu 交给 QMenu（悬停、点击、
+        # 方向键都是原生行为），不在父菜单里用 QMenu::addMenu 画一行原生条目，
+        # 那条路径的内边距/图标间距与本控件不一致，正是「旋转」一行错位的原因。
         current_angle = normalize_rotation(self.files[data_row].get('rotation', 0))
-        rotate_menu = QMenu(
-            f"旋转（当前 {current_angle}°）" if current_angle else "旋转",
-            menu
-        )
-        rotate_menu.setIcon(self._menu_icon("刷新_refresh.svg"))
+        rotate_menu = QMenu("旋转", menu)
 
         rotate_cw = self._action_icon("顺时针旋转 90°", "刷新_refresh.svg", rotate_menu)
         rotate_cw.triggered.connect(
@@ -1012,7 +1090,19 @@ class FileListPanel(QWidget):
         rotate_reset.triggered.connect(lambda: self.set_file_rotation(data_row, 0))
         rotate_menu.addAction(rotate_reset)
 
-        menu.addMenu(rotate_menu)
+        # 父菜单这一行与其余条目同构：图标 + 文字（带当前角度）+ 「›」，
+        # 子菜单嵌套挂在同一个 action 上，由 Qt 负责打开。
+        rotate_action = self._action_icon(
+            f"旋转（当前 {current_angle}°）" if current_angle else "旋转",
+            "刷新_refresh.svg",
+            menu,
+            has_submenu=True,
+        )
+        rotate_action.setMenu(rotate_menu)
+        # 在子菜单里选完一项后一并收起父菜单，避免留下悬空的右键菜单
+        for sub_action in rotate_menu.actions():
+            sub_action.triggered.connect(menu.close)
+        menu.addAction(rotate_action)
 
         # 删除 -> 叉号（危险红图标 + 红字，行为与改造前一致）
         delete_icon = self._menu_icon("关闭_close.svg", self.theme.danger)
