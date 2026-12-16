@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>票易合 · 全局界面原型（随 OpenSpec 规范同步维护）</title>
+<style>
+:root{
+  --bg:#F4F6F9; --surface:#FFFFFF; --surface-alt:#F8FAFC; --sunken:#F1F4F8;
+  --border:#E3E8EF; --border-strong:#CBD5E1;
+  --text:#16202E; --text-2:#5A6B7F; --muted:#667085;
+  --accent:#1A56A8; --accent-hover:#154688; --accent-tint:#EAF1FB; --accent-border:#BFD3EE;
+  --success:#12805C; --success-tint:#E8F5EF; --success-border:#A9DCC6;
+  --warning:#B7791F; --warning-tint:#FEF6E7; --warning-border:#F0D9A8; --warning-row:#FEFBF4;
+  --danger:#C0392B; --danger-tint:#FCEDEB; --danger-border:#F0C4BF;
+  --alt-row:#FAFBFD; --hover:#F4F6F9; --selected:#EAF1FB;
+  --radius-card:8px; --radius-control:6px; --radius-chip:4px;
+}
+html[data-theme="dark"]{
+  --bg:#141A23; --surface:#1C2430; --surface-alt:#222C3A; --sunken:#18202B;
+  --border:#2E3A49; --border-strong:#3D4C5F;
+  --text:#E6EDF5; --text-2:#A3B1C2; --muted:#8798AC;
+  --accent:#4A86D8; --accent-hover:#5E98E4; --accent-tint:#1E3A5F; --accent-border:#33598C;
+  --success:#4CC49A; --success-tint:#17382C; --success-border:#2A6650;
+  --warning:#D9A441; --warning-tint:#3A2E18; --warning-border:#6B5427; --warning-row:#2A2418;
+  --danger:#E07A6E; --danger-tint:#3B2422; --danger-border:#6B3733;
+  --alt-row:#202A36; --hover:#26313F; --selected:#1E3A5F;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.65 "Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC","PingFang SC","Hiragino Sans GB",sans-serif;
+  -webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.num{font-family:Inter,"SF Mono","JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.mono{font-family:Inter,ui-monospace,monospace;font-variant-numeric:tabular-nums}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:18px;
+  padding:10px 24px;background:var(--surface);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;white-space:nowrap}
+.logo{width:26px;height:26px;border-radius:6px;background:var(--accent);color:#fff;
+  display:grid;place-items:center;font-size:13px;font-weight:700}
+.brand small{font-weight:400;font-size:12px;color:var(--muted)}
+.nav{display:flex;gap:2px;flex-wrap:wrap;margin-left:6px}
+.nav a{padding:5px 10px;border-radius:var(--radius-control);color:var(--text-2);font-size:13px}
+.nav a:hover{background:var(--hover);text-decoration:none}
+.nav a.active{background:var(--accent-tint);color:var(--accent);font-weight:600}
+.topbar .spacer{flex:1}
+.theme-btn{border:1px solid var(--border-strong);background:var(--surface);color:var(--text-2);
+  border-radius:var(--radius-control);padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit}
+.theme-btn:hover{background:var(--hover)}
+
+/* ---------- 页面骨架 ---------- */
+main{max-width:1460px;margin:0 auto;padding:22px 24px 60px}
+section{margin:0 0 20px;padding:20px 22px;background:var(--surface);
+  border:1px solid var(--border);border-radius:var(--radius-card)}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.eyebrow{font-size:11px;letter-spacing:.12em;color:var(--accent);font-weight:700}
+h2{margin:2px 0 0;font-size:18px;font-weight:700}
+h3{margin:18px 0 8px;font-size:14px;font-weight:700}
+.lead{margin:6px 0 0;color:var(--text-2);font-size:13px;max-width:96ch}
+.muted{color:var(--muted)}
+.sec-body{margin-top:14px}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+
+/* ---------- 通用小件 ---------- */
+.chip{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:var(--radius-chip);
+  font-size:11px;line-height:18px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text-2);white-space:nowrap}
+.chip.accent{background:var(--accent-tint);border-color:var(--accent-border);color:var(--accent);font-weight:600}
+.chip.ok{background:var(--success-tint);border-color:var(--success-border);color:var(--success)}
+.chip.warn{background:var(--warning-tint);border-color:var(--warning-border);color:var(--warning)}
+.chip.danger{background:var(--danger-tint);border-color:var(--danger-border);color:var(--danger)}
+.chip.plan{background:transparent;border:1px dashed var(--border-strong);color:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;
+  border-radius:var(--radius-control);border:1px solid var(--border-strong);background:var(--surface);
+  color:var(--text);font-size:12px;font-family:inherit;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.danger{background:var(--danger-tint);border-color:var(--danger-border);color:var(--danger)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--accent);padding:0 6px}
+.btn.lg{height:40px;padding:0 20px;font-size:14px}
+.btn.sm{height:26px;padding:0 10px;font-size:11px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.field{height:30px;border:1px solid var(--border-strong);border-radius:var(--radius-control);
+  background:var(--surface);color:var(--text);padding:0 10px;font-size:12px;font-family:inherit;display:flex;align-items:center}
+.note{font-size:12px;color:var(--muted);line-height:1.7}
+.callout{display:flex;gap:10px;padding:10px 12px;border-radius:var(--radius-control);font-size:12px;line-height:1.7}
+.callout.info{background:var(--accent-tint);border:1px solid var(--accent-border);color:var(--text-2)}
+.callout.warn{background:var(--warning-tint);border:1px solid var(--warning-border);color:var(--warning)}
+.callout.plan{background:var(--surface-alt);border:1px dashed var(--border-strong);color:var(--text-2)}
+.kbd{display:inline-block;padding:0 5px;border:1px solid var(--border-strong);border-bottom-width:2px;
+  border-radius:4px;font-size:11px;background:var(--surface-alt);font-family:ui-monospace,monospace}
+ul.tight{margin:6px 0 0;padding-left:20px}
+ul.tight li{margin:2px 0;font-size:13px;color:var(--text-2)}
+ul.tight li b{color:var(--text)}
+/* ---------- 应用窗口模拟 ---------- */
+.app{background:var(--bg);border:1px solid var(--border);border-radius:10px;overflow:hidden;
+  box-shadow:0 1px 2px rgba(16,32,56,.06),0 8px 24px rgba(16,32,56,.06)}
+.app-top{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface);
+  border-bottom:1px solid var(--border)}
+.app-top .brand{font-size:15px}
+.app-top .brand small{font-size:12px}
+.app-top .spacer{flex:1}
+.app-top .toplink{font-size:12px;color:var(--text-2)}
+.app-top .toplink.ver{color:var(--accent);font-weight:600}
+.app-body{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.85fr);gap:12px;padding:12px;align-items:start}
+@media (max-width:1080px){.app-body{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);overflow:hidden;display:flex;flex-direction:column}
+.card-h{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.card-h h4{margin:0;font-size:14px;font-weight:700}
+.card-h .spacer{flex:1}
+.card-b{padding:0;flex:1;min-height:0}
+.card-f{display:flex;align-items:center;gap:10px;padding:8px 16px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
+
+/* 台账表 */
+table.ledger{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+table.ledger th{position:sticky;top:0;background:var(--surface);color:var(--muted);font-weight:600;
+  font-size:11px;text-align:left;padding:8px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+table.ledger td{padding:7px 6px;border-bottom:1px solid var(--border);color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11.5px}
+table.ledger th{padding:8px 6px}
+table.ledger tr.alt td{background:var(--alt-row)}
+table.ledger tr.dup td{background:var(--warning-row)}
+table.ledger tr.sel td{background:var(--selected)}
+table.ledger .r{text-align:right}
+table.ledger .eye{color:var(--muted);font-size:13px}
+.rot-badge{display:inline-block;margin-left:2px;font-size:9px;color:var(--accent);font-weight:700;white-space:nowrap}
+table.ledger td.eye{white-space:nowrap;overflow:visible;display:flex;align-items:center;gap:3px}
+table.ledger td.r{white-space:nowrap}
+.eye-ico{font-size:11px;color:var(--muted)}
+.dup-tag{color:var(--warning);font-weight:600}
+.empty-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  min-height:190px;margin:10px 16px;border:1px dashed var(--border-strong);border-radius:8px;
+  background:linear-gradient(180deg,var(--surface-alt),var(--sunken));text-align:center;padding:18px}
+.empty-zone .ico{width:30px;height:30px;border-radius:8px;border:1px solid var(--border-strong);
+  display:grid;place-items:center;color:var(--muted);font-size:15px;background:var(--surface)}
+.empty-zone .t1{font-size:12px;color:var(--text-2)}
+.empty-zone .t2{font-size:11px;color:var(--muted)}
+
+/* 预览 */
+.preview-paper{background:var(--surface-alt);border:1px solid var(--border);border-radius:6px;
+  padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:190px}
+.slot{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:8px;
+  display:flex;flex-direction:column;gap:5px;justify-content:center}
+.slot i{display:block;height:4px;border-radius:2px;background:var(--border)}
+.slot i.w60{width:60%} .slot i.w80{width:80%} .slot i.w40{width:40%}
+.slot .amt{align-self:flex-end;font-size:10px;color:var(--text-2)}
+
+/* 参数行 */
+.param{display:flex;align-items:center;gap:8px;padding:6px 12px;min-height:34px}
+.param .lab{width:76px;flex:none;font-size:12px;color:var(--text-2)}
+.param .ctl{flex:1;display:flex;align-items:center;gap:6px;min-width:0}
+.seg{display:flex;border:1px solid var(--border-strong);border-radius:var(--radius-control);padding:2px;gap:2px;flex:1}
+.seg span{flex:1;text-align:center;font-size:12px;padding:3px 0;border-radius:4px;color:var(--text-2)}
+.seg span.on{background:var(--accent);color:#fff;font-weight:600}
+.inp{height:26px;border:1px solid var(--border-strong);border-radius:var(--radius-control);
+  background:var(--surface);display:flex;align-items:center;justify-content:center;
+  font-size:12px;min-width:44px;padding:0 6px;font-variant-numeric:tabular-nums}
+.cbx{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-2)}
+.cbx .box{width:13px;height:13px;border-radius:3px;border:1px solid var(--border-strong);display:grid;place-items:center;font-size:9px;color:#fff}
+.cbx.on .box{background:var(--accent);border-color:var(--accent)}
+
+/* 输出条 / 状态栏 */
+.outbar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--surface);
+  border-top:1px solid var(--border);flex-wrap:wrap}
+.outbar .lab{font-size:12px;color:var(--text-2);flex:none}
+.outbar .path{flex:1;min-width:220px;height:34px;border:1px solid var(--border-strong);border-radius:var(--radius-control);
+  background:var(--surface);display:flex;align-items:center;padding:0 10px;font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb{font-size:11px;color:var(--text-2);display:flex;align-items:center;gap:6px;min-width:150px}
+.fb.ok{color:var(--success)} .fb.err{color:var(--danger)}
+.progress{height:4px;border-radius:2px;background:var(--sunken);overflow:hidden;width:150px}
+.progress>i{display:block;height:100%;background:var(--accent);width:62%}
+.statusbar{display:flex;align-items:center;gap:10px;padding:5px 14px;background:var(--surface);
+  border-top:1px solid var(--border);font-size:11px;color:var(--muted);flex-wrap:wrap}
+.statusbar .spacer{flex:1}
+.statusbar .ver{color:var(--accent);font-weight:600}
+
+/* 对话框 */
+.dialog{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;
+  box-shadow:0 12px 40px rgba(16,32,56,.14)}
+.dlg-h{display:flex;align-items:baseline;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.dlg-h h4{margin:0;font-size:18px;font-weight:700}
+.dlg-h .sub{font-size:12px;color:var(--muted)}
+.dlg-h .spacer{flex:1}
+.dlg-body{display:grid;grid-template-columns:186px minmax(0,1fr);min-height:340px}
+@media (max-width:820px){.dlg-body{grid-template-columns:1fr}}
+.dlg-nav{border-right:1px solid var(--border);padding:12px 8px;display:flex;flex-direction:column;gap:2px}
+.dlg-nav .cap{font-size:11px;color:var(--muted);padding:2px 10px 6px}
+.dlg-nav a{padding:6px 10px;border-radius:var(--radius-control);font-size:13px;color:var(--text-2)}
+.dlg-nav a.on{background:var(--accent-tint);color:var(--accent);font-weight:600}
+.dlg-nav .foot{margin-top:auto;padding:10px;font-size:11px;color:var(--muted);line-height:1.6}
+.dlg-main{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.field-chip{border:1px solid var(--accent-border);background:var(--accent-tint);color:var(--accent);
+  border-radius:var(--radius-control);padding:3px 9px;font-size:12px}
+.field-chip.spec{border-color:var(--border-strong);background:var(--surface-alt);color:var(--text-2)}
+.rule-input{height:38px;border:1px solid var(--accent-border);border-radius:var(--radius-control);
+  background:var(--surface);display:flex;align-items:center;padding:0 12px;font-size:13px;color:var(--text)}
+.help-block{background:var(--surface-alt);border:1px solid var(--border);border-radius:6px;padding:10px 12px;font-size:12px;color:var(--text-2);line-height:1.8}
+.help-block b{color:var(--text)}
+.dlg-f{padding:10px 18px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dlg-f .stat{font-size:11px;color:var(--success)}
+.dlg-f .spacer{flex:1}
+
+/* 规范矩阵 */
+table.spec{width:100%;border-collapse:collapse;font-size:12px}
+table.spec th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);color:var(--muted);font-size:11px;font-weight:600}
+table.spec td{padding:7px 10px;border-bottom:1px solid var(--border);vertical-align:top;color:var(--text-2)}
+table.spec td:first-child{color:var(--text);font-weight:600;white-space:nowrap}
+table.spec code{font-size:11px;background:var(--surface-alt);border:1px solid var(--border);border-radius:3px;padding:0 4px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+footer.foot{max-width:1460px;margin:0 auto;padding:0 24px 40px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">票</span>票易合<small>全局界面原型 · 随规范同步维护</small></div>
+  <nav class="nav">
+    <a href="#overview" class="active">概览与契约</a>
+    <a href="#workspace">主工作台</a>
+    <a href="#ledger">票据台账</a>
+    <a href="#params">排版与输出</a>
+    <a href="#feedback">状态与反馈</a>
+    <a href="#rename">批量重命名</a>
+    <a href="#dialogs">辅助弹窗</a>
+    <a href="#dark">深色模式</a>
+    <a href="#matrix">规范矩阵</a>
+  </nav>
+  <span class="spacer"></span>
+  <button class="theme-btn" id="themeBtn" type="button">切换深色</button>
+</header>
+
+<main>
+
+<!-- ============ 00 概览与维护契约 ============ -->
+<section id="overview">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">REQ / PROTOTYPE</div>
+      <h2>票易合 · 全局界面原型</h2>
+    </div>
+    <div class="chips">
+      <span class="chip accent">对应版本 v0.2.3</span>
+      <span class="chip">单文件 · 离线可开</span>
+      <span class="chip">浅色 / 深色</span>
+    </div>
+  </div>
+  <p class="lead">本文件是票易合全部界面与交互的<b>唯一全局原型</b>：既复刻当前已实现的界面，也承载每条 OpenSpec 规范条目对应的可见行为。所有设计令牌（颜色、字号、圆角、间距）直接取自 <code>code/ui/tokens.py</code>，与实际程序保持一致，避免原型与实现两套口径。</p>
+  <div class="sec-body">
+    <div class="grid-2">
+      <div class="callout info">
+        <div><b>维护契约（全局）</b><br>
+        每次新增或修改 OpenSpec 能力（<code>openspec/specs/&lt;capability&gt;/spec.md</code>）时，必须同步更新本原型的对应界面区块与「规范矩阵」；规范条目若无法在本原型中找到落点，视为该变更未完成。
+        <br>该要求同时写入 <code>openspec/config.yaml</code> 的 <code>context</code> 与仓库根 <code>AGENTS.md</code>，对所有后续 proposal / design / tasks 生效。</div>
+      </div>
+      <div class="callout plan">
+        <div><b>使用方式</b><br>
+        ① 评审规范时，先在本原型里找到该条目的界面落点；<br>
+        ② 实现时以原型为视觉基线，令牌取自 <code>tokens.py</code>；<br>
+        ③ 规范变更后回写本原型与矩阵表，二者版本始终一致。</div>
+      </div>
+    </div>
+    <h3>覆盖范围</h3>
+    <div class="grid-3">
+      <div class="callout"><div><b>主工作台</b><br><span class="note">三段式结构、票据台账九列、合并预览、排版参数、输出提交条、状态栏</span></div></div>
+      <div class="callout"><div><b>状态与反馈</b><br><span class="note">加载 / 空 / 错误 / 成功四态、重复发票告警、右键菜单、悬浮预览</span></div></div>
+      <div class="callout"><div><b>对话框</b><br><span class="note">批量重命名、使用帮助、检查更新、变量说明、赞赏作者</span></div></div>
+      <div class="callout"><div><b>主题</b><br><span class="note">浅色 / 深色同一套语义令牌映射，布局与层级不变</span></div></div>
+      <div class="callout"><div><b>规范矩阵</b><br><span class="note">11 个既有能力 + 待实施 OCR 能力，逐条标注界面落点</span></div></div>
+      <div class="callout"><div><b>边界</b><br><span class="note">原型不描述算法与数据结构；行为以 <code>openspec/specs/</code> 为准</span></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 01 主工作台 ============ -->
+<section id="workspace">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">P1 / MAIN WORKSPACE</div>
+      <h2>主工作台 · 三段式完整界面</h2>
+    </div>
+    <div class="chips">
+      <span class="chip accent">workspace-structure</span>
+      <span class="chip accent">invoice-ledger-ui</span>
+      <span class="chip accent">merge-configuration-ui</span>
+    </div>
+  </div>
+  <p class="lead">主体（左 60% 台账 + 右 40% 预览与参数）→ 输出提交条 → 状态栏。同一功能只出现在一个区段：排版参数只在右侧面板，全局状态只在底部状态栏，「合并 PDF」是唯一主按钮。</p>
+  <div class="sec-body">
+    <div class="app">
+      <div class="app-top">
+        <div class="brand"><span class="logo">票</span>票易合<small>发票合并排版工具</small></div>
+        <span class="spacer"></span>
+        <span class="toplink ver">v0.2.3</span>
+        <span class="toplink">检查更新</span>
+        <span class="toplink">使用帮助</span>
+        <span class="toplink muted">—　□　✕</span>
+      </div>
+
+      <div class="app-body">
+        <!-- 左：票据台账 -->
+        <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+          <div class="card">
+            <div class="card-h">
+              <h4>票据台账</h4>
+              <span class="chip">4 张</span>
+              <span class="spacer"></span>
+              <span class="note">合计</span>
+              <span class="num" style="font-size:15px;font-weight:700">¥10,341.50</span>
+              <span class="chip warn">⚠ 重复 1 组 / 2 张</span>
+              <span class="note">点击列头排序</span>
+            </div>
+            <div class="card-b">
+              <table class="ledger">
+                <colgroup><col style="width:58px"><col style="width:162px"><col><col style="width:74px"><col style="width:56px"><col style="width:84px"><col style="width:84px"><col style="width:84px"><col style="width:62px"></colgroup>
+                <thead><tr><th>👁</th><th>发票号码</th><th>文件名</th><th class="r">金额</th><th class="r">税额</th><th>开票日期</th><th>路径</th><th>修改日期</th><th class="r">大小</th></tr></thead>
+                <tbody>
+                  <tr><td class="eye">👁</td><td class="num">24310000000017846321</td><td>电子发票(增值税专用发票).pdf</td><td class="r num">4,860.00</td><td class="r num">437.40</td><td class="num">2026-11-03</td><td class="muted">D:/报销/2501/11月/</td><td class="num">2026-11-04</td><td class="r num">128 KB</td></tr>
+                  <tr class="dup"><td class="eye">👁</td><td class="num">24310000000017846321</td><td>电子发票_副本.pdf <span class="dup-tag">· 重复</span></td><td class="r num">4,860.00</td><td class="r num">437.40</td><td class="num">2026-11-03</td><td class="muted">D:/报销/2501/11月/</td><td class="num">2026-11-04</td><td class="r num">126 KB</td></tr>
+                  <tr class="alt sel"><td class="eye"><span class="eye-ico">◉</span><span class="rot-badge">↻90</span></td><td class="num">14403220911004371875</td><td>铁路电子客票_京沪.pdf</td><td class="r num">553.00</td><td class="r num">0.00</td><td class="num">2026-11-08</td><td class="muted">D:/报销/2501/差旅/</td><td class="num">2026-11-09</td><td class="r num">96 KB</td></tr>
+                  <tr><td class="eye">👁</td><td class="num">01100210031188400217</td><td>出租车发票_11月10日.pdf</td><td class="r num">68.50</td><td class="r num">2.00</td><td class="num">2026-11-10</td><td class="muted">D:/报销/2501/市内/</td><td class="num">2026-11-10</td><td class="r num">84 KB</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="card-f">
+              <span>共 4 条　·　当前选中 1 条　·　列表顺序打印</span>
+              <span class="spacer" style="flex:1"></span>
+              <span>合计</span><span class="num" style="font-size:15px;font-weight:700;color:var(--text)">¥10,341.50</span>
+            </div>
+          </div>
+
+          <div class="card"><div class="card-h" style="gap:8px">
+            <button class="btn" type="button">添加文件</button>
+            <button class="btn" type="button">删除选中</button>
+            <button class="btn danger" type="button">清空全部</button>
+            <span style="width:1px;height:18px;background:var(--border)"></span>
+            <button class="btn" type="button">上移</button>
+            <button class="btn" type="button">下移</button>
+            <span style="width:1px;height:18px;background:var(--border)"></span>
+            <button class="btn" type="button">批量重命名</button>
+            <button class="btn" type="button">导出列表</button>
+            <span class="spacer"></span>
+            <span class="note">支持 PDF / 图片 / OFD 混合合并</span>
+          </div></div>
+        </div>
+
+        <!-- 右：预览 + 参数 -->
+        <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+          <div class="card">
+            <div class="card-h"><h4>合并预览</h4><span class="spacer"></span>
+              <span class="note">第 1 页 / 共 2 页</span><span class="num note">80%</span>
+              <button class="btn ghost" type="button">刷新</button></div>
+            <div class="card-b" style="padding:12px 16px">
+              <div class="preview-paper">
+                <div class="slot"><i class="w80"></i><i class="w60"></i><i class="w80"></i><i class="w40"></i><span class="amt num">¥4,860.00</span></div>
+                <div class="slot"><i class="w60"></i><i class="w80"></i><i class="w40"></i><i class="w80"></i><span class="amt num">¥4,860.00</span></div>
+                <div class="slot"><i class="w80"></i><i class="w40"></i><i class="w60"></i><span class="amt num">¥553.00</span></div>
+                <div class="slot"><i class="w60"></i><i class="w80"></i><i class="w40"></i><span class="amt num">¥68.50</span></div>
+              </div>
+            </div>
+            <div class="card-f"><span>A4 横向　·　2 × 2　·　每页 4 张</span><span style="flex:1"></span>
+              <span class="chip ok">实时预览：开</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><h4>排版与输出参数</h4><span class="spacer"></span><span class="note">修改即保存</span></div>
+            <div class="card-b" style="padding:4px 0 10px">
+              <div class="param"><span class="lab">纸张方向</span><div class="ctl"><div class="seg"><span>竖向 A4</span><span class="on">横向 A4</span></div></div></div>
+              <div class="param"><span class="lab">排版布局</span><div class="ctl"><span class="note">行</span><span class="inp num">2</span><span class="note">列</span><span class="inp num">2</span><span class="note">1–10</span></div></div>
+              <div class="param"><span class="lab">页边距 mm</span><div class="ctl"><span class="note">上</span><span class="inp num">10</span><span class="note">下</span><span class="inp num">10</span><span class="note">左</span><span class="inp num">10</span><span class="note">右</span><span class="inp num">10</span></div></div>
+              <div class="param"><span class="lab">裁切线</span><div class="ctl"><span class="cbx on"><span class="box">✓</span>显示裁切线</span><span class="note">·　左</span><span class="inp num">0 mm</span><span class="note">·　右</span><span class="inp num">0 mm</span></div></div>
+              <div class="param"><span class="lab">处理模式</span><div class="ctl"><div class="seg"><span class="on">普通 · 保留矢量</span><span>图像 · 高精度</span></div></div></div>
+              <div class="param"><span class="lab">打印顺序</span><div class="ctl"><span class="inp" style="flex:1;justify-content:space-between">列表顺序<span class="muted">▾</span></span></div></div>
+              <div class="param" style="padding-top:2px"><span class="lab"></span><div class="ctl">
+                <span class="cbx on"><span class="box">✓</span>一式两份</span>
+                <span class="cbx"><span class="box"></span>合并后打开</span>
+                <span class="cbx on"><span class="box">✓</span>合并后打印</span>
+              </div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="outbar">
+        <span class="lab">输出文件</span>
+        <div class="path num">D:/报销/2501/11月/合并发票_2026-11.pdf</div>
+        <button class="btn" type="button">浏览</button>
+        <div class="fb ok">✓ 已就绪 · 合并任务在后台执行</div>
+        <div class="progress"><i></i></div>
+        <button class="btn" type="button">打开文件</button>
+        <button class="btn primary lg" type="button">合并 PDF</button>
+      </div>
+
+      <div class="statusbar">
+        <span>就绪　·　普通模式　·　横向 2 × 2　·　4 张票据</span>
+        <span class="spacer"></span>
+        <span>配置自动保存</span>
+        <a href="#dialogs">赞赏作者</a>
+        <a href="#dialogs">使用帮助</a>
+        <span class="ver">票易合 v0.2.3</span>
+      </div>
+    </div>
+    <p class="note" style="margin-top:10px">说明：台账九列为「预览图标 / 发票号码 / 文件名 / 金额 / 税额 / 开票日期 / 路径 / 修改日期 / 大小」，列宽可拖动并持久化；旋转角标与重复标记均落在既有列内，不新增第十列。</p>
+  </div>
+</section>
+
+<!-- ============ 02 票据台账 ============ -->
+<section id="ledger">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">P2 / LEDGER</div>
+      <h2>票据台账 · 九列与行级状态</h2>
+    </div>
+    <div class="chips">
+      <span class="chip accent">invoice-ledger-ui</span>
+      <span class="chip accent">invoice-rotation</span>
+    </div>
+  </div>
+  <p class="lead">台账是财务核对票据的主视图：九列一列不减，金额/税额/大小右对齐并使用等宽数字；重复行用琥珀色状态标记而非整行填色；单张旋转只加角标，不新增列。</p>
+  <div class="sec-body">
+    <div class="grid-2">
+      <div>
+        <h3>九列定义（顺序固定）</h3>
+        <table class="spec">
+          <thead><tr><th>列</th><th>内容</th><th>交互</th></tr></thead>
+          <tbody>
+            <tr><td>预览图标</td><td>👁 悬停显示缩略图浮窗</td><td>旋转后加 ↻90 角标 + tooltip 写明角度</td></tr>
+            <tr><td>发票号码</td><td class="num">20 位等宽数字</td><td>列头排序</td></tr>
+            <tr><td>文件名</td><td>文件基名，重复项附「· 重复」</td><td>双击打开文件</td></tr>
+            <tr><td>金额</td><td class="num">¥4,860.00</td><td>右对齐 · 列头排序</td></tr>
+            <tr><td>税额</td><td class="num">437.40</td><td>右对齐</td></tr>
+            <tr><td>开票日期</td><td class="num">2026-11-03</td><td>列头排序</td></tr>
+            <tr><td>路径</td><td>D:/报销/2501/11月/</td><td>在文件夹中显示</td></tr>
+            <tr><td>修改日期</td><td class="num">2026-11-04</td><td>列头排序</td></tr>
+            <tr><td>大小</td><td class="num">128 KB</td><td>右对齐</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3>行级状态与右键菜单</h3>
+        <div class="callout"><div>
+          <b>选中行</b>：整行 <code>--selected</code> 底色，金额保持强调色<br>
+          <b>交替行</b>：<code>--alt-row</code> 浅底，仅用于区分相邻行<br>
+          <b>重复行</b>：<code>--warning-row</code> 琥珀底 + 文件名后缀「· 重复」，台账标题显示「⚠ 重复 N 组 / M 张」<br>
+          <b>已旋转行</b>：首列角标 ↻90 / ↻180 / ↻270，源文件不改动
+        </div></div>
+        <div style="margin-top:12px;border:1px solid var(--border);border-radius:8px;overflow:hidden;max-width:250px;background:var(--surface)">
+          <div style="padding:6px 12px;font-size:12px;border-bottom:1px solid var(--border)">打开文件</div>
+          <div style="padding:6px 12px;font-size:12px;border-bottom:1px solid var(--border)">在文件夹中显示</div>
+          <div style="padding:6px 12px;font-size:12px;border-bottom:1px solid var(--border);color:var(--danger)">删除</div>
+          <div style="padding:6px 12px;font-size:12px;border-bottom:1px solid var(--border)">导出列表</div>
+          <div style="padding:6px 12px;font-size:12px;color:var(--text-2)">旋转　▸　顺时针 90° / 逆时针 90° / 180° / 恢复原方向</div>
+        </div>
+        <p class="note" style="margin-top:8px">右键菜单四项为基础操作，「旋转」子菜单为单张发票方向入口；删除项使用危险级样式，导出项与工具栏导出行为一致。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 排版与输出 ============ -->
+<section id="params">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">P3 / LAYOUT &amp; OUTPUT</div>
+      <h2>排版参数、实时预览与输出提交条</h2>
+    </div>
+    <div class="chips">
+      <span class="chip accent">merge-configuration-ui</span>
+      <span class="chip accent">divider-visibility</span>
+      <span class="chip accent">finance-ui-design-system</span>
+    </div>
+  </div>
+  <p class="lead">所有既有配置项在右侧面板分组呈现，控件高度 28–36px、圆角 6px、1px 描边；配置键名保持不变，修改即保存到 <code>config.json</code>。</p>
+  <div class="sec-body">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-h"><h4>纸张与布局</h4><span class="spacer"></span><span class="chip">配置键 layout_config</span></div>
+        <div class="card-b" style="padding:6px 0 10px">
+          <div class="param"><span class="lab">纸张方向</span><div class="ctl"><div class="seg"><span>竖向 A4</span><span class="on">横向 A4</span></div></div></div>
+          <div class="param"><span class="lab">排版布局</span><div class="ctl"><span class="note">行</span><span class="inp num">2</span><span class="note">列</span><span class="inp num">2</span><span class="note">1–10</span></div></div>
+          <div class="param"><span class="lab">页边距 mm</span><div class="ctl"><span class="note">上</span><span class="inp num">10</span><span class="note">下</span><span class="inp num">10</span><span class="note">左</span><span class="inp num">10</span><span class="note">右</span><span class="inp num">10</span></div></div>
+          <div class="param"><span class="lab">裁切线</span><div class="ctl"><span class="cbx on"><span class="box">✓</span>显示裁切线</span><span class="note">·　左</span><span class="inp num">0 mm</span><span class="note">·　右</span><span class="inp num">0 mm</span></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h4>处理与顺序</h4><span class="spacer"></span><span class="chip">config.mode / sort_by</span></div>
+        <div class="card-b" style="padding:6px 0 10px">
+          <div class="param"><span class="lab">处理模式</span><div class="ctl"><div class="seg"><span class="on">普通 · 保留矢量</span><span>图像 · 高精度</span></div></div></div>
+          <div class="param"><span class="lab">打印顺序</span><div class="ctl"><span class="inp" style="flex:1;justify-content:space-between">列表顺序<span class="muted">▾</span></span></div></div>
+          <div class="param"><span class="lab">实时预览</span><div class="ctl"><span class="chip ok">实时预览：开</span><span class="note">Ctrl + 滚轮缩放 10%–500%</span></div></div>
+          <div class="param"><span class="lab">输出选项</span><div class="ctl">
+            <span class="cbx on"><span class="box">✓</span>一式两份</span>
+            <span class="cbx"><span class="box"></span>合并后打开</span>
+            <span class="cbx on"><span class="box">✓</span>合并后打印</span>
+          </div></div>
+        </div>
+      </div>
+    </div>
+
+    <h3>分割线与裁切线绑定</h3>
+    <div class="grid-2">
+      <div class="callout info"><div><b>裁切线开</b><br>单元格边界绘制分割线：灰度 0.7、虚线 dash=5 / gap=3、线宽 0.5；同时按左右距离绘制裁切标记。</div></div>
+      <div class="callout plan"><div><b>裁切线关（默认）</b><br>不绘制任何分割线，也不提供独立的「显示分割线」开关；旧配置缺失 <code>show_crop_marks</code> 时按关闭处理。</div></div>
+    </div>
+
+    <h3>输出提交条</h3>
+    <div class="app" style="box-shadow:none">
+      <div class="outbar">
+        <span class="lab">输出文件</span>
+        <div class="path num">D:/报销/2501/11月/合并发票_2026-11.pdf</div>
+        <button class="btn" type="button">浏览</button>
+        <div class="fb">就绪　·　合并任务在后台执行，完成后可打印或打开</div>
+        <div class="progress" style="width:120px"><i style="width:0"></i></div>
+        <button class="btn" type="button">打开文件</button>
+        <button class="btn primary lg" type="button">合并 PDF</button>
+      </div>
+    </div>
+    <p class="note" style="margin-top:8px">「合并 PDF」是全窗口唯一主按钮：路径为空或列表为空时保持可见但禁用；浏览自动补全 <code>.pdf</code> 后缀；合并进度在输出条内以细进度条呈现。</p>
+  </div>
+</section>
+
+<!-- ============ 04 状态与反馈 ============ -->
+<section id="feedback">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">P4 / STATE &amp; FEEDBACK</div>
+      <h2>加载 / 空 / 错误 / 成功四态</h2>
+    </div>
+    <div class="chips"><span class="chip accent">ui-feedback-and-dialogs</span><span class="chip accent">workspace-structure</span></div>
+  </div>
+  <p class="lead">任一耗时操作都必须有反馈：加载显示进度与逐文件结果，失败给出明确原因，成功给出可执行回执。回执在输出条与状态栏出现，不弹阻塞式对话框。</p>
+  <div class="sec-body">
+    <div class="grid-2">
+      <div class="card"><div class="card-h"><h4>加载态 · 逐文件进度</h4></div>
+        <div class="card-b" style="padding:14px 16px">
+          <div class="note" style="margin-bottom:6px">正在导入 12 个发票文件　·　后台解析字段与重复检查</div>
+          <div class="progress" style="width:100%"><i style="width:66%"></i></div>
+          <div class="num note" style="margin-top:6px">8 / 12　·　66%</div>
+        </div></div>
+      <div class="card"><div class="card-h"><h4>成功态 · 合并完成</h4></div>
+        <div class="card-b" style="padding:14px 16px">
+          <div class="callout" style="background:var(--success-tint);border:1px solid var(--success-border);color:var(--success)">
+            <div>✓ 合并完成　·　已生成 2 页 PDF　·　可打印或打开文件</div></div>
+          <div class="note" style="margin-top:10px">回执保留在输出条左侧，状态栏左端同时回到「就绪」。</div>
+        </div></div>
+      <div class="card"><div class="card-h"><h4>错误态 · 可修正原因</h4></div>
+        <div class="card-b" style="padding:14px 16px">
+          <div class="callout" style="background:var(--danger-tint);border:1px solid var(--danger-border);color:var(--danger)">
+            <div>✕ 错误　·　无法创建输出目录，请检查保存路径与写入权限</div></div>
+          <div class="note" style="margin-top:10px">失败不生成文件、不丢失列表；修正路径后可直接重试。</div>
+        </div></div>
+      <div class="card"><div class="card-h"><h4>空态 · 投放引导</h4></div>
+        <div class="card-b" style="padding:0 0 12px">
+          <div class="empty-zone" style="min-height:120px">
+            <div class="ico">＋</div>
+            <div class="t1">拖入发票文件　·　支持 PDF / PNG / JPG / OFD，自动识别字段并检查重复</div>
+            <div class="t2">列表顺序即打印顺序　·　右键可打开 / 在文件夹中显示 / 删除 / 导出列表</div>
+          </div>
+        </div></div>
+    </div>
+
+    <h3>重复发票告警</h3>
+    <div class="callout warn"><div>⚠　发现 1 组重复发票号码（2 张）　·　合并前请确认，避免重复打印</div></div>
+    <div style="margin-top:10px;border:1px solid var(--warning-border);border-radius:6px;background:var(--warning-row);padding:8px 12px;font-size:12px;display:flex;gap:14px;flex-wrap:wrap">
+      <span class="num">24310000000017846321</span><span>电子发票_副本.pdf</span><span class="num">4,860.00</span><span class="dup-tag">重复</span>
+    </div>
+    <p class="note" style="margin-top:8px">重复检查在文件列表变更后异步执行；导出 Excel 时对应数据行保持黄色高亮。</p>
+  </div>
+</section>
+
+<!-- ============ 05 批量重命名 ============ -->
+<section id="rename">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">P5 / RENAME DIALOG</div>
+      <h2>批量重命名规则 · 按票种分别配置</h2>
+    </div>
+    <div class="chips"><span class="chip accent">per-type-rename-rules</span><span class="chip accent">ui-feedback-and-dialogs</span></div>
+  </div>
+  <p class="lead">左侧 7 类票种常驻导航（不使用下拉），右侧为当前票种的规则、字段芯片、示例结果与使用说明；蓝色芯片为全票种通用字段，灰色为该票种专属字段。</p>
+  <div class="sec-body">
+    <div class="dialog">
+      <div class="dlg-h">
+        <h4>批量重命名规则</h4><span class="sub">按发票类型分别配置 · 点击保存后生效</span>
+        <span class="spacer"></span>
+        <a href="#dialogs" style="font-size:12px">变量说明</a>
+        <span class="muted">✕</span>
+      </div>
+      <div class="dlg-body">
+        <div class="dlg-nav">
+          <div class="cap">发票类型</div>
+          <a href="#rename" class="on">增值税发票</a>
+          <a href="#rename">火车票</a>
+          <a href="#rename">飞机票</a>
+          <a href="#rename">机动车发票</a>
+          <a href="#rename">出租车发票</a>
+          <a href="#rename">定额发票</a>
+          <a href="#rename">通行费发票</a>
+          <div class="foot">7 类票种　·　各自独立规则<br>旧配置自动迁移</div>
+        </div>
+        <div class="dlg-main">
+          <div style="display:flex;align-items:center;gap:10px">
+            <h4 style="margin:0;font-size:16px">增值税发票</h4>
+            <span class="chip ok">已配置</span>
+          </div>
+          <div>
+            <div class="note" style="margin-bottom:4px">文件名规则　切换票种前请先保存，未保存的修改会丢失</div>
+            <div class="rule-input">
+              <span>{金额}-{发票类型}-{开票日期}-{发票号码}-{买方名字}-{销方名字}</span>
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--success)">示例结果　<span class="num">4,860.00-增值税专用发票-2026-11-03-24310000000017846321-示例科技有限公司-示例供应商</span></div>
+          <div>
+            <div class="note" style="margin-bottom:6px">点击插入字段（蓝色为通用字段，灰色为本票种专属字段）</div>
+            <div class="chips">
+              <span class="field-chip">{发票类型}</span>
+              <span class="field-chip">{开票日期}</span>
+              <span class="field-chip">{发票号码}</span>
+              <span class="field-chip">{金额}</span>
+              <span class="field-chip spec">{商品类型}</span>
+              <span class="field-chip spec">{买方名字}</span>
+              <span class="field-chip spec">{销方名字}</span>
+            </div>
+          </div>
+          <div class="help-block">
+            <b>使用说明</b><br>
+            1　每种发票类型有自己的一套规则，切换左侧票种分别配置。<br>
+            2　输入框为建议模板，点击「保存」后才用于重命名；切换票种前未保存的修改会丢失。<br>
+            3　某票种规则留空，则该票种文件保持原文件名；字段未识别时保留 {占位符} 原文。<br>
+            4　不能用做文件名的字符：&lt; &gt; : " / \ | ? *　举例：报销-{开票日期}-{商品类型}
+          </div>
+          <div class="dlg-f" style="padding:4px 0 0">
+            <span class="stat">上次执行　成功 4　·　失败 0　·　跳过未配置 0　·　跳过图片 0　·　跳过 OFD 0　·　未识别 0</span>
+            <span class="spacer"></span>
+            <button class="btn" type="button">关闭</button>
+            <button class="btn danger" type="button">清空</button>
+            <button class="btn" type="button">保存</button>
+            <button class="btn primary" type="button">执行重命名</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3>7 类票种与可插入字段</h3>
+    <table class="spec">
+      <thead><tr><th>票种</th><th>通用字段</th><th>票种专属字段</th><th>默认模板（未保存时预填）</th></tr></thead>
+      <tbody>
+        <tr><td>增值税发票</td><td>发票类型 / 开票日期 / 发票号码 / 金额</td><td>商品类型 / 买方名字 / 销方名字</td><td><code>{开票日期}-{买方名字}-{金额}</code></td></tr>
+        <tr><td>火车票</td><td>同上</td><td>买方名字 / 车次 / 出发站 / 到达站</td><td><code>{开票日期}-{车次}-{出发站}到{到达站}</code></td></tr>
+        <tr><td>飞机票</td><td>同上</td><td>买方名字 / 销方名字 / 航班号 / 航空公司</td><td><code>{开票日期}-{航班号}-{航空公司}</code></td></tr>
+        <tr><td>机动车发票</td><td>同上</td><td>商品类型 / 买方名字 / 销方名字 / 车架号</td><td><code>{开票日期}-{车架号}</code></td></tr>
+        <tr><td>出租车发票</td><td>同上</td><td>销方名字 / 车牌号</td><td><code>{开票日期}-{车牌号}-{金额}</code></td></tr>
+        <tr><td>定额发票</td><td>同上</td><td>无（仅通用四项）</td><td><code>{开票日期}-{金额}</code></td></tr>
+        <tr><td>通行费发票</td><td>同上</td><td>商品类型 / 买方名字 / 销方名字 / 入口 / 出口 / 路段</td><td><code>{开票日期}-{入口}到{出口}</code></td></tr>
+      </tbody>
+    </table>
+    <p class="note" style="margin-top:8px">规则为空的票种预填默认模板但只作显示，不写入配置、不参与执行；未识别字段保留 <code>{占位符}</code> 原文。</p>
+  </div>
+</section>
+
+<!-- ============ 06 辅助弹窗 ============ -->
+<section id="dialogs">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">P6 / DIALOGS</div>
+      <h2>辅助弹窗 · 统一标题栏 / 内容区 / 页脚</h2>
+    </div>
+    <div class="chips"><span class="chip accent">ui-feedback-and-dialogs</span><span class="chip accent">update-distribution</span></div>
+  </div>
+  <p class="lead">使用帮助、检查更新、变量说明、赞赏作者共用同一套结构。检查更新弹窗先呈现当前版本，再异步填充最新版本，页脚只有「忽略此版本」与「稍后」。</p>
+  <div class="sec-body">
+    <div class="grid-2">
+      <div class="dialog">
+        <div class="dlg-h"><h4>使用帮助</h4><span class="spacer"></span><span class="muted">✕</span></div>
+        <div style="padding:14px 18px">
+          <div class="chips" style="margin-bottom:10px">
+            <span class="chip accent">快速开始</span><span class="chip">功能说明</span><span class="chip">使用技巧</span><span class="chip">常见问题</span><span class="chip">关注我们</span>
+          </div>
+          <ol style="margin:0;padding-left:18px;font-size:12px;color:var(--text-2);line-height:1.9">
+            <li>拖入或添加 PDF / 图片 / OFD 发票，列表自动识别发票号码、金额、税额与开票日期。</li>
+            <li>在右侧设置纸张方向、行列、页边距、裁切线与处理模式；预览区实时反映版式。</li>
+            <li>需要归档命名时点击「批量重命名」，按票种配置规则后保存并执行。</li>
+            <li>设置输出路径，勾选「一式两份 / 合并后打印 / 合并后打开」，点击「合并 PDF」。</li>
+          </ol>
+          <div class="note" style="margin-top:10px">底部提供公众号二维码反馈入口　·　版本号与更新状态在状态栏查看</div>
+        </div>
+      </div>
+      <div class="dialog">
+        <div class="dlg-h"><h4>检查更新</h4><span class="spacer"></span><span class="muted">✕</span></div>
+        <div style="padding:14px 18px">
+          <div style="font-size:12px;color:var(--text-2);line-height:2">
+            当前版本　<span class="num">v0.2.3</span><br>
+            最新版本　<span class="num">v0.2.4</span>　·　<a href="#dialogs">打开 Release 地址</a>
+          </div>
+          <div class="callout plan" style="margin-top:10px"><div>拉取中显示「正在检查最新版本中…」；失败显示「检查最新版本失败」；成功显示最新版本号与可点击的 Release 地址。</div></div>
+          <div style="margin-top:12px;display:flex;gap:12px;align-items:center">
+            <div style="width:64px;height:64px;border:1px solid var(--border-strong);border-radius:6px;display:grid;place-items:center;font-size:11px;color:var(--muted);background:var(--surface-alt)">二维码</div>
+            <div class="note">无法访问 GitHub 时扫码获取更新方式<br>二维码读取随应用打包的本地资源，不依赖网络</div>
+          </div>
+        </div>
+        <div class="dlg-f"><span class="spacer"></span><button class="btn" type="button">忽略此版本</button><button class="btn" type="button">稍后</button></div>
+      </div>
+      <div class="dialog">
+        <div class="dlg-h"><h4>变量说明</h4><span class="spacer"></span><span class="muted">✕</span></div>
+        <div style="padding:14px 18px;font-size:12px;color:var(--text-2);line-height:1.9">
+          <b style="color:var(--text)">通用</b>：发票类型 / 开票日期 / 发票号码 / 金额<br>
+          <b style="color:var(--text)">票种特有</b>：车次 / 出发站 / 到达站 / 航班号 / 航空公司 / 车架号 / 车牌号 / 入口 / 出口 / 路段<br>
+          <span style="color:var(--warning)">字段取不到值时保留 {占位符} 原文</span>
+        </div>
+      </div>
+      <div class="dialog">
+        <div class="dlg-h"><h4>赞赏作者</h4><span class="spacer"></span><span class="muted">✕</span></div>
+        <div style="padding:14px 18px">
+          <div style="font-size:12px;color:var(--text-2);line-height:1.8">如果本工具对你有帮助，欢迎扫码赞赏作者。</div>
+          <div style="display:flex;gap:14px;margin-top:12px">
+            <div style="text-align:center"><div style="width:78px;height:78px;border:1px solid var(--border-strong);border-radius:6px;display:grid;place-items:center;font-size:11px;color:var(--muted);background:var(--surface-alt)">微信</div><div class="note" style="margin-top:4px">微信支付</div></div>
+            <div style="text-align:center"><div style="width:78px;height:78px;border:1px solid var(--border-strong);border-radius:6px;display:grid;place-items:center;font-size:11px;color:var(--muted);background:var(--surface-alt)">支付宝</div><div class="note" style="margin-top:4px">支付宝</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 07 深色模式 ============ -->
+<section id="dark">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">P7 / DARK THEME</div>
+      <h2>深色模式 · 同一套令牌映射</h2>
+    </div>
+    <div class="chips"><span class="chip accent">finance-ui-design-system</span></div>
+  </div>
+  <p class="lead">深浅切换只换语义令牌的值，不改任何布局、控件位置或状态语义。点击右上角「切换深色」可整体预览；下方为深色模式下的关键令牌对照。</p>
+  <div class="sec-body">
+    <div class="grid-3">
+      <div class="callout"><div><b>背景 / 卡片</b><br><span class="note num">#141A23 / #1C2430</span></div></div>
+      <div class="callout"><div><b>描边 / 次级面</b><br><span class="note num">#2E3A49 / #222C3A</span></div></div>
+      <div class="callout"><div><b>主文字 / 次文字</b><br><span class="note num">#E6EDF5 / #A3B1C2</span></div></div>
+      <div class="callout"><div><b>主色 / 主色浅底</b><br><span class="note num">#4A86D8 / #1E3A5F</span></div></div>
+      <div class="callout"><div><b>成功 / 警示 / 危险</b><br><span class="note num">#4CC49A / #D9A441 / #E07A6E</span></div></div>
+      <div class="callout"><div><b>弱化文字（对比度 ≥ 5.29:1）</b><br><span class="note num">#8798AC</span></div></div>
+    </div>
+    <div class="callout info" style="margin-top:12px"><div>浅色与深色必须保持同一套键名：<code>code/ui/tokens.py</code> 的 <code>LIGHT</code> 与 <code>DARK</code> 字典键完全一致，本原型的 CSS 变量与之逐项对应。</div></div>
+  </div>
+</section>
+
+<!-- ============ 08 待实施：OCR 回退 ============ -->
+<section id="ocr">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">P8 / PENDING CHANGE</div>
+      <h2>待实施 · OCR 回退提取（evaluate-ocr-integration）</h2>
+    </div>
+    <div class="chips"><span class="chip plan">ocr-fallback-extraction</span><span class="chip plan">未实施</span></div>
+  </div>
+  <p class="lead">该能力的界面落点已在此预留：OCR 结果进入台账九列的既有字段，仅新增来源标记与「需核对」提示，不新增列、不新增窗口。实施时按本区块更新为已实现状态。</p>
+  <div class="sec-body">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-h"><h4>台账中的 OCR 行（规划态）</h4><span class="spacer"></span><span class="chip plan">规划</span></div>
+        <div class="card-b">
+          <table class="ledger">
+            <colgroup><col style="width:44px"><col style="width:150px"><col><col style="width:90px"><col style="width:96px"></colgroup>
+            <thead><tr><th>👁</th><th>发票号码</th><th>文件名</th><th class="r">金额</th><th>开票日期</th></tr></thead>
+            <tbody>
+              <tr><td class="eye">👁</td><td class="num">24310000000017846321</td><td>扫描件_发票001.jpg <span class="chip accent">OCR</span></td><td class="r num">4,860.00</td><td class="num">2026-11-03</td></tr>
+              <tr class="alt"><td class="eye">👁</td><td class="muted">—</td><td>扫描件_发票002.jpg <span class="chip warn">需核对</span></td><td class="r num muted">—</td><td class="muted">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card-f">文字层优先：文字型 PDF / OFD 不触发 OCR；图片与无文字层 PDF 才回退识别</div>
+      </div>
+      <div>
+        <h3>该能力对界面的影响（不变项）</h3>
+        <ul class="tight">
+          <li><b>九列不变</b>：OCR 字段填入既有「金额 / 税额 / 开票日期 / 发票号码」列</li>
+          <li><b>标记位置</b>：文件名后追加 <code>OCR</code> 或 <code>需核对</code> 芯片，不新增列</li>
+          <li><b>失败降级</b>：识别失败按空字段展示，文件仍可合并打印，不阻断其他文件</li>
+          <li><b>可关闭</b>：设置中关闭后回到「图片跳过字段提取」的既有行为</li>
+          <li><b>离线</b>：识别在本机完成，不上传票据图像或文本</li>
+        </ul>
+        <div class="callout plan" style="margin-top:10px"><div>规范来源：<code>openspec/changes/evaluate-ocr-integration/specs/ocr-fallback-extraction/spec.md</code>（6 条 ADDED）与 <code>image-merge-support</code> 的 MODIFIED 条目。</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 09 规范矩阵 ============ -->
+<section id="matrix">
+  <div class="sec-head">
+    <div>
+      <div class="eyebrow">SPEC ↔ UI MATRIX</div>
+      <h2>规范矩阵 · 每条能力在本原型中的落点</h2>
+    </div>
+    <div class="chips"><span class="chip accent">11 个既有能力</span><span class="chip plan">1 个待实施能力</span></div>
+  </div>
+  <p class="lead">新增或修改能力时，必须在此表登记并更新对应界面区块；表内没有落点的规范条目视为变更未完成。</p>
+  <div class="sec-body">
+    <table class="spec">
+      <thead><tr><th>能力</th><th>条目数</th><th>本原型落点</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr><td>workspace-structure</td><td>5</td><td><a href="#workspace">主工作台</a>（三段式、分栏比例、唯一主按钮、状态栏、赞赏入口）</td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>invoice-ledger-ui</td><td>9</td><td><a href="#ledger">票据台账</a>（九列、行状态、右键菜单、投放带、重复告警、列宽）</td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>invoice-rotation</td><td>6</td><td><a href="#ledger">票据台账</a>（首列 ↻ 角标、右键旋转子菜单）</td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>merge-configuration-ui</td><td>4</td><td><a href="#params">排版与输出</a>（参数分组、实时预览、输出提交条、配置键）</td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>divider-visibility</td><td>3</td><td><a href="#params">排版与输出 · 分割线与裁切线绑定</a></td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>finance-ui-design-system</td><td>5</td><td>全站令牌（<a href="#workspace">主工作台</a> / <a href="#dark">深色模式</a>）</td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>ui-feedback-and-dialogs</td><td>7</td><td><a href="#feedback">状态与反馈</a> + <a href="#rename">批量重命名</a> + <a href="#dialogs">辅助弹窗</a></td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>per-type-rename-rules</td><td>19</td><td><a href="#rename">批量重命名</a>（7 票种导航、字段芯片、默认模板、迁移）</td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>image-merge-support</td><td>5</td><td><a href="#ledger">票据台账</a>（图片参与合并、跳过字段提取）+ <a href="#ocr">OCR 回退</a>（MODIFIED）</td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>update-distribution</td><td>4</td><td><a href="#dialogs">检查更新弹窗</a> + <a href="#workspace">状态栏版本号入口</a></td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>feature-preservation</td><td>4</td><td>全站（51 项功能基线逐项可触发）</td><td><span class="chip ok">已实现</span></td></tr>
+        <tr><td>ocr-fallback-extraction</td><td>6</td><td><a href="#ocr">OCR 回退（规划态）</a></td><td><span class="chip plan">待实施</span></td></tr>
+      </tbody>
+    </table>
+    <div class="legend">
+      <span class="chip ok">已实现</span><span class="note">界面已存在，规范与实现一致</span>
+      <span class="chip plan">待实施</span><span class="note">规范已批准、界面落点已预留，尚未编码</span>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <p>本原型由 OpenSpec 规范驱动维护：新增或修改 <code>openspec/specs/</code> 下的能力时，必须同步更新对应界面区块与「规范矩阵」。契约同时写入 <code>openspec/config.yaml</code> 的 <code>context</code> 与仓库根 <code>AGENTS.md</code>。</p>
+  <p class="num">tokens 来源：code/ui/tokens.py　·　界面来源：code/ui/shell.py / main_frame.py / file_list.py / rename_dialog.py　·　版本 v0.2.3</p>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById("themeBtn");
+  var KEY = "piaoyihe-proto-theme";
+  function apply(mode) {
+    root.setAttribute("data-theme", mode);
+    btn.textContent = mode === "dark" ? "切换浅色" : "切换深色";
+  }
+  var forced = null;
+  try { forced = new URLSearchParams(location.search).get("theme"); } catch (e) {}
+  var saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  apply(forced === "dark" || forced === "light" ? forced : (saved === "dark" ? "dark" : "light"));
+  btn.addEventListener("click", function () {
+    var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    apply(next);
+    try { localStorage.setItem(KEY, next); } catch (e) {}
+  });
+  var links = Array.prototype.slice.call(document.querySelectorAll(".nav a"));
+  var sections = links.map(function (a) { return document.querySelector(a.getAttribute("href")); });
+  function sync() {
+    var idx = 0;
+    for (var i = 0; i < sections.length; i++) {
+      if (sections[i] && sections[i].getBoundingClientRect().top <= 120) idx = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle("active", i === idx); });
+  }
+  window.addEventListener("scroll", sync, { passive: true });
+  sync();
+})();
+</script>
+</body>
+</html>

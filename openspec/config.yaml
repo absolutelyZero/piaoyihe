@@ -1,20 +1,39 @@
 schema: spec-driven
 
-# Project context (optional)
-# This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
+# 项目上下文（注入到每一次 artifact 指令）
+# 约定：本文件是 OpenSpec 产物（proposal / specs / design / tasks）的全局约束来源，
+# 修改前请确认不会与 openspec/specs/ 下的既有能力冲突。
+context: |
+  项目：票易合（invoiceTool），Python + PySide6 桌面发票合并排版工具，同时提供 MCP Server。
+  代码根：code/（core 业务层、ui 界面层、mcp_server）；界面装配入口 code/ui/shell.py，
+  设计令牌唯一来源 code/ui/tokens.py（LIGHT / DARK 两套键名必须完全一致）。
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+  【全局契约 · 界面原型必须与规范同步】
+  1. req/全局界面原型.html 是本项目唯一全局界面原型，单文件、离线可开、支持浅色/深色。
+  2. 任何新增或修改 OpenSpec 能力的变更，必须在实施时同步更新该原型：
+     - 在原型内新增或修改对应界面区块；
+     - 在原型「规范矩阵」表登记该能力、条目数、界面落点与状态（已实现 / 待实施）；
+     - 原型内所有色值、字号、圆角、间距必须取自 code/ui/tokens.py，不得自造第二套令牌。
+  3. 规范条目若在原型中找不到界面落点，视为该变更未完成，不得归档。
+  4. 原型只表达界面与可观察行为；算法、数据结构、性能实现细节以 openspec/specs/ 为准。
+
+  【既有硬约束（来自已归档规范，必须保持）】
+  - 票据台账固定九列：预览图标 / 发票号码 / 文件名 / 金额 / 税额 / 开票日期 / 路径 / 修改日期 / 大小，
+    不得新增列，旋转与重复状态只落在既有列内。
+  - 「合并 PDF」是全窗口唯一主按钮；全局状态与入口（就绪、配置保存、赞赏作者、使用帮助、版本号）
+    只出现在底部状态栏。
+  - config.json 既有键名（layout / layout_config / mode / sort_by / print_checkbox / duplicate_copy /
+    output_path / preview_enabled / rename_rule / rename_rules / ignored_version / save_path）不得改名或删除。
+  - MCP 的 9 个 Tool 名称、参数与返回结构保持兼容；纯路径调用的合并结果与新增能力前一致。
+  - 7 类票种（增值税发票 / 火车票 / 飞机票 / 机动车发票 / 出租车发票 / 定额发票 / 通行费发票）
+    各自一条重命名规则与独立字段集，字段定义以 code/core/invoice_field_registry.py 为准。
+
+# 按 artifact 追加规则（与 schema 内置指引叠加，不替代）
+rules:
+  proposal:
+    - 若变更涉及界面或可观察交互，Capabilities 一节必须点明受影响的界面区域，并说明将如何更新 req/全局界面原型.html。
+  design:
+    - 设计文档必须包含一节说明该变更对 req/全局界面原型.html 的影响（新增/修改哪些区块、矩阵如何登记）。
+  tasks:
+    - 必须包含一条任务：更新 req/全局界面原型.html 的对应界面区块与「规范矩阵」表，验收方式为原型打开后可见该能力落点。
+    - 必须包含一条任务：核对原型中的色值/字号/间距与 code/ui/tokens.py 一致，不得引入第二套令牌。
