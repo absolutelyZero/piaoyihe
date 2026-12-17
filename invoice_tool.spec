@@ -53,6 +53,7 @@ a = Analysis(
         'PySide6.QtGui',
         'PySide6.QtWidgets',
         'PySide6.QtNetwork',
+        'PySide6.QtPrintSupport',
         # PyMuPDF
         'fitz',
         # Pillow
@@ -105,6 +106,7 @@ a = Analysis(
         'ui.file_list',
         'ui.rename_dialog',
         'ui.merge_worker',
+        'ui.print_flow',
         'ui.file_load_worker',
         'ui.theme',
 

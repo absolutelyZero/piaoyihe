@@ -56,6 +56,7 @@ a = Analysis(
         'PySide6.QtGui',           # Qt GUI模块
         'PySide6.QtWidgets',       # Qt控件模块
         'PySide6.QtNetwork',       # Qt网络模块（用于更新检查）
+        'PySide6.QtPrintSupport',   # 应用内系统打印对话框与打印机输出
 
         # MCP Server 相关模块（显式列出，避免 collect_submodules 静默失败）
         'mcp',
@@ -92,6 +93,7 @@ a = Analysis(
         'ui.file_list',
         'ui.rename_dialog',
         'ui.merge_worker',
+        'ui.print_flow',
         'ui.file_load_worker',
         'ui.theme',
 

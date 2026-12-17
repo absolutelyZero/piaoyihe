@@ -23,7 +23,7 @@ PiaoYiHe (票易合) is a cross-platform desktop application built with Python +
 - **Per-invoice Rotation**: Right-click a ledger row to rotate only that invoice (90° clockwise, 90° counter-clockwise, 180°, or reset); preview, merge and print follow the angle without modifying the source file or config
 - Support delete selected and delete all operations
 - **Batch Rename**: Support custom rules for batch renaming based on invoice fields (invoice type, invoice number, product type, invoice date, buyer name, seller name, amount)
-- Support direct printing after merging
+- **In-app Print**: Click "Print" at the right of the output bar to prepare the print content in the background and open the system print dialog; the app prints directly after confirmation without requiring an output path or an external program, and remembers the last printer, copies, duplex and color settings
 - **Auto Update Check**: Automatically check for new versions on startup, supports version update notifications
 - **MCP Server**: Built-in Model Context Protocol server, allowing AI clients (Claude Desktop, Cursor, etc.) to invoke core capabilities through standard MCP protocol
 
@@ -49,7 +49,7 @@ PiaoYiHe (票易合) is a cross-platform desktop application built with Python +
    - Example rule: `{BuyerName}-{InvoiceDate}-{ProductType}`
 5. **View Statistics**: The right panel displays file count and amount statistics
 6. **Merge Files**: Click the "Merge PDF" button to generate the merged PDF
-7. **Print Output**: Check the "Print after merge" checkbox to print directly
+7. **Print Output**: Click the "Print" button in the output bar, or check "Print after merge"; the in-app system print dialog appears and prints directly after confirmation, with no need to open the merged file or fill in an output path. "Open after merge" only opens the merged output file; "Open after merge" and "Print after merge" are independent and can both be checked
 
 #### MCP Server Usage
 
