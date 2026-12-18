@@ -61,6 +61,15 @@ if %ERRORLEVEL% NEQ 0 (
     pause
     exit /b 1)
 
+:: Verify OCR runtime and bundled models with a smoke recognition
+echo.
+echo Verifying OCR runtime...
+"dist\票易合\票易合.exe" --ocr-smoke tests\fixtures\ocr\vat_common.png
+if %ERRORLEVEL% NEQ 0 (
+    echo OCR smoke verification failed
+    pause
+    exit /b 1)
+
 :: Read version
 for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "(Get-Content code\version.json | ConvertFrom-Json).version"`) do set VERSION=%%i
 echo Version: %VERSION%

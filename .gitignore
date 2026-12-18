@@ -47,3 +47,5 @@ code/core/invoice_extractors/__pycache__/toll_invoice.cpython-314.pyc
 code/core/invoice_extractors/__pycache__/train_ticket.cpython-314.pyc
 code/core/invoice_extractors/__pycache__/vehicle_invoice.cpython-314.pyc
 **.pyc
+.vscode/
+.workbuddy-ai/

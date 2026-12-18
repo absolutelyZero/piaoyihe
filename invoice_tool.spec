@@ -17,6 +17,35 @@ except Exception:
     ofd2pdf_datas = []
     ofd2pdf_hiddenimports = []
 
+# 本地 OCR 运行时（可选）：rapidocr-onnxruntime 及其内置 ONNX 模型
+# 未安装 OCR 依赖时跳过，打包产物仍可正常运行（图片/扫描件 OCR 能力降级）
+try:
+    import rapidocr_onnxruntime  # noqa: F401
+    ocr_datas = collect_data_files('rapidocr_onnxruntime', include_py_files=True)
+    ocr_hiddenimports = [
+        'rapidocr_onnxruntime',
+        'rapidocr_onnxruntime.rapid_ocr_api',
+        'rapidocr_onnxruntime.utils',
+        'onnxruntime',
+        'cv2',
+        'numpy',
+        'shapely',
+        'pyclipper',
+        'yaml',
+        'six',
+    ]
+except Exception:
+    ocr_datas = []
+    ocr_hiddenimports = []
+
+# 自定义 OCR 模型目录（可选）：code/res/ocr_models 下存在 onnx 模型时随包收集
+_ocr_model_dir = os.path.join(os.getcwd(), 'code', 'res', 'ocr_models')
+if os.path.isdir(_ocr_model_dir):
+    for _name in sorted(os.listdir(_ocr_model_dir)):
+        _path = os.path.join(_ocr_model_dir, _name)
+        if os.path.isfile(_path):
+            ocr_datas.append((_path, os.path.join('res', 'ocr_models')))
+
 try:
     with open('code/version.json', encoding='utf-8') as _vf:
         _APP_VERSION = json.load(_vf).get('version', '0.0.0')
@@ -45,6 +74,7 @@ a = Analysis(
         # 赞赏作者收款码整目录打包
         ('code/res/qrcode', 'res/qrcode'),
         *ofd2pdf_datas,
+        *ocr_datas,
     ],
     hiddenimports=[
         # PySide6 核心模块
@@ -96,9 +126,14 @@ a = Analysis(
         'core.invoice_extractors.toll_invoice',
         'core.invoice_service',
         'core.ofd_converter',
+        'core.ocr_service',
+        'core.ocr_field_parser',
 
         # OFD 渲染依赖（ofd2pdf 及其内置 ofd-cli），仅平台可用时打包
         *ofd2pdf_hiddenimports,
+
+        # 本地 OCR 运行时（可选），仅安装时打包
+        *ocr_hiddenimports,
 
         # GUI 界面模块（namespace 包无法被自动收集，必须显式列出）
         'ui',
@@ -130,7 +165,8 @@ a = Analysis(
     runtime_hooks=[],
     excludes=[
         'tkinter', 'sqlite3', 'test', 'distutils', 'setuptools',
-        'numpy', 'scipy', 'matplotlib', 'pandas',
+        # numpy 为 OCR 运行时依赖，不能排除
+        'scipy', 'matplotlib', 'pandas',
         'bs4', 'lxml', 'PIL.PdfImagePlugin',
         # 排除不必要的 Qt 模块以减小体积
         'PySide6.Qt3DCore',

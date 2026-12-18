@@ -1,0 +1,62 @@
+票易合（invoiceTool）第三方组件声明
+====================================
+
+本项目以 Apache License 2.0 分发（见 LICENSE）。以下为随应用分发的
+本地 OCR 能力相关第三方组件及其许可证声明。所有组件均为宽松许可证，
+与 Apache-2.0 兼容，不阻塞项目再分发。
+
+一、OCR 运行时与依赖（随应用打包分发）
+
+1. rapidocr-onnxruntime 1.2.3
+   - 许可证: Apache License 2.0
+   - 项目地址: https://github.com/RapidAI/RapidOCR
+   - 用途: 本地 OCR 推理封装（检测 / 方向分类 / 文字识别）
+   - 内置模型: ch_PP-OCRv3_det_infer.onnx、ch_PP-OCRv3_rec_infer.onnx、
+     ch_ppocr_mobile_v2.0_cls_infer.onnx（来源 PaddleOCR，Apache License 2.0）
+
+2. onnxruntime 1.23.x
+   - 许可证: MIT License
+   - 项目地址: https://github.com/microsoft/onnxruntime
+   - 用途: ONNX 模型 CPU 推理运行时
+
+3. opencv-python 5.x（OpenCV）
+   - 许可证: Apache License 2.0（OpenCV 本体）/ MIT（Python 绑定）
+   - 项目地址: https://github.com/opencv/opencv-python
+   - 用途: RapidOCR 图像预处理依赖
+
+4. NumPy
+   - 许可证: BSD-3-Clause（含 0BSD / MIT / Zlib / CC0-1.0 子组件）
+   - 项目地址: https://numpy.org/
+
+5. Shapely 2.x（GEOS）
+   - 许可证: BSD-3-Clause
+   - 项目地址: https://github.com/shapely/shapely
+
+6. pyclipper
+   - 许可证: MIT License
+   - 项目地址: https://github.com/fonttools/pyclipper
+
+7. PyYAML
+   - 许可证: MIT License
+   - 项目地址: https://github.com/yaml/pyyaml
+
+8. Pillow
+   - 许可证: MIT-CMU License
+   - 项目地址: https://github.com/python-pillow/Pillow
+
+二、PaddleOCR 模型（PP-OCRv3 / PP-OCRv6）
+
+- PaddleOCR 仓库及其预训练模型（含 PP-OCRv3 / PP-OCRv6 检测、识别、方向分类
+  模型与字符集）由百度飞桨以 Apache License 2.0 发布：
+  https://github.com/PaddlePaddle/PaddleOCR
+- 本仓库默认随 rapidocr-onnxruntime 分发其内置的 PP-OCRv3 ONNX 模型；
+  如需替换为 PP-OCRv6 或其它自定义模型，可将本地 ONNX 模型放入
+  `code/res/ocr_models/`（det/rec/cls），应用会优先加载该目录下的模型。
+- 模型文件仅作为本地离线推理资源随应用分发，不联网下载、不上传票据数据。
+
+三、参考实现
+
+- 字段解析策略（文本优先 + 坐标回退、金额互证）参考了
+  erma0/fapiao-print（https://github.com/erma0/fapiao-print，MIT License）
+  的 src/ocr.js 思路，并以 Python 重新实现于 code/core/ocr_field_parser.py，
+  未直接复制其源码或二进制。

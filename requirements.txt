@@ -8,3 +8,7 @@ openpyxl>=3.1.0
 mcp>=1.6.0
 # OFD 渲染依赖；官方仅提供 Windows/Linux 平台 wheel，macOS 端自动跳过（OFD 能力降级）
 ofd2pdf>=0.0.2; sys_platform != 'darwin'
+# 本地 OCR 回退（可选，离线）：图片与无文字层 PDF 使用 RapidOCR + ONNX Runtime。
+# Python 3.14 暂无 onnxruntime 官方 wheel，自动跳过并在运行时降级（既有 PDF/OFD 功能不受影响）
+rapidocr-onnxruntime>=1.2.3,<2; python_version < '3.14'
+onnxruntime>=1.17.0; python_version < '3.14'

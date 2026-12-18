@@ -56,7 +56,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install pyinstaller pytest
+
+      # 步骤3b: 运行 OCR 字段解析与回退测试
+      - name: 运行 OCR 测试
+        run: |
+          cd tests
+          python -m pytest test_ocr_extraction.py -q
 
       # 步骤4: 修正 spec 文件中的硬编码路径（适配 CI 运行环境）
       - name: 修正 spec 文件路径
@@ -75,6 +81,16 @@ jobs:
             echo "架构校验失败: 期望 ${{ matrix.arch }}, 实际 $ARCH"
             exit 1
           fi
+
+      # 步骤5b: 校验 OCR 模型已收集并执行打包产物冒烟识别
+      - name: 校验 OCR 打包
+        run: |
+          APP="dist/票易合.app/Contents/MacOS/票易合"
+          find "dist/票易合.app" -name "ch_PP-OCRv3_det_infer.onnx" | grep -q . || {
+            echo "打包产物缺少 OCR 模型文件"; exit 1; }
+          find "dist/票易合.app" -name "ch_PP-OCRv3_rec_infer.onnx" | grep -q . || {
+            echo "打包产物缺少 OCR 识别模型"; exit 1; }
+          "$APP" --ocr-smoke tests/fixtures/ocr/vat_common.png
 
       # 步骤6: 读取版本号，创建 DMG 和 ZIP
       - name: 创建 DMG 和 ZIP 安装包
@@ -156,7 +172,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pyinstaller
+          pip install pyinstaller pytest
+
+      # 步骤3b: 运行 OCR 字段解析与回退测试
+      - name: 运行 OCR 测试
+        run: |
+          cd tests
+          python -m pytest test_ocr_extraction.py -q
 
       # 步骤4: 修正 spec 文件中的硬编码路径（适配 CI 运行环境）
       - name: 修正 spec 文件路径
@@ -167,6 +189,16 @@ jobs:
       - name: PyInstaller 打包
         run: |
           pyinstaller invoice_tool_win.spec
+
+      # 步骤5b: 校验 OCR 模型已收集并执行打包产物冒烟识别
+      - name: 校验 OCR 打包
+        shell: pwsh
+        run: |
+          $det = Get-ChildItem -Path 'dist\票易合' -Recurse -Filter 'ch_PP-OCRv3_det_infer.onnx'
+          $rec = Get-ChildItem -Path 'dist\票易合' -Recurse -Filter 'ch_PP-OCRv3_rec_infer.onnx'
+          if (-not $det -or -not $rec) { Write-Error '打包产物缺少 OCR 模型文件'; exit 1 }
+          & 'dist\票易合\票易合.exe' --ocr-smoke tests\fixtures\ocr\vat_common.png
+          if ($LASTEXITCODE -ne 0) { Write-Error 'OCR 冒烟验证失败'; exit 1 }
 
       # 步骤6: 读取版本号，创建 ZIP 压缩包
       - name: 创建 ZIP 安装包

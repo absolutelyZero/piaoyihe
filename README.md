@@ -37,6 +37,7 @@
 - 支持删除选中、删除全部操作
 - **批量重命名**：支持根据发票字段（发票类型、发票号码、商品类型、开票日期、买方名字、销方名字、金额）自定义规则批量重命名文件
 - **应用内打印**：点击输出条右端的「打印」即可按当前排版在后台准备并弹出系统打印对话框，确认后由应用直接驱动打印机；无需先填写输出路径或打开外部程序，并记住上次使用的打印机、份数、双面与颜色
+- **本地 OCR 回退（可选）**：文字层优先——文字型 PDF / OFD 提取结果与性能保持不变；仅图片票据（`.png`/`.jpg`/`.jpeg`）与无文字层扫描件 PDF 才在启用后调用本地 OCR（RapidOCR + ONNX Runtime）识别金额、税额、开票日期、发票号码、买卖方与票种。识别全程离线、不上传票据；金额做含税=不含税+税额与中文大写互证，冲突或低置信度字段不静默填入并标记「需核对」；缺依赖/缺模型时自动降级为空字段，不影响合并打印。OCR 为可选能力，默认关闭（详见下方「OCR 回退能力」）
 - **重复发票检查** ：合并前检查是否有重复发票，避免重复打印
 - **导出列表**：支持导出当前文件列表为Excel文件，方便后续处理
 - **一式两份**：支持合并后打印一式两份发票，方便抵扣和存档
@@ -45,11 +46,12 @@
 
 #### 安装教程
 
-1. 安装 Python 3 环境
+1. 安装 Python 3 环境（推荐 Python 3.13；本地 OCR 依赖 `onnxruntime` 当前不提供 Python 3.14 官方 wheel，Python 3.14 下会自动跳过 OCR 并降级为既有行为）
 2. 安装依赖包：
    ```bash
-   pip install PySide6 PyMuPDF pyinstaller
+   pip install -r requirements.txt
    ```
+   （仅需基础功能时也可 `pip install PySide6 PyMuPDF pyinstaller`；OCR 依赖为 `rapidocr-onnxruntime` 与 `onnxruntime`，随 `requirements.txt` 在 Python < 3.14 时自动安装）
 3. 克隆项目后运行：
    ```bash
    python code/main.py
@@ -66,6 +68,32 @@
 5. **查看统计**：右侧面板显示文件数量和金额统计
 6. **合并文件**：点击"合并PDF"按钮生成合并后的 PDF
 7. **打印输出**：点击输出条中的「打印」按钮，或在输出选项勾选「合并后打印」，应用内会弹出系统打印对话框，确认后直接打印；无需先打开合并文件或填写输出路径。勾选「合并后打开」只打开合并输出文件，「合并后打开」与「合并后打印」互不替代、可同时勾选
+
+#### OCR 回退能力（图片 / 扫描件 PDF）
+
+- **触发策略**：文字层优先。文字型 PDF 与 OFD 仍走既有提取路径，不调用 OCR；仅图片文件与无可用文字层的扫描件 PDF 在启用后回退到本地 OCR。
+- **开关与配置**（`code/config.json`，旧配置缺少这些键时按默认值处理）：
+  - `ocr_enabled`：是否启用 OCR 回退，默认 `false`（关闭时行为与改造前一致）
+  - `ocr_precision`：识别精度档位 `fast`（长边 1280）/ `standard`（1920，默认）/ `precise`（2800）
+  - `ocr_min_confidence`：词块最低置信度，默认 `0.3`；关键字段额外要求置信度，低于阈值留空并标记「需核对」
+- **环境变量覆盖**（适合 MCP / CLI / CI 冒烟）：
+  - `INVOICE_TOOL_OCR_ENABLED=1` 临时开启 OCR（`0` 关闭，覆盖配置文件）
+  - `INVOICE_TOOL_OCR_PRECISION=standard` 覆盖精度档位
+  - `INVOICE_TOOL_OCR_MODEL_DIR=/path/to/models` 指定自定义模型目录
+- **自定义模型**：把 `det` / `rec` / `cls` 三个 ONNX 模型放入 `code/res/ocr_models/`（如 `det.onnx`、`rec.onnx`、`cls.onnx`），应用优先加载该目录；否则使用 `rapidocr-onnxruntime` 随包内置的 PP-OCRv3 ONNX 模型。
+- **离线与隐私**：识别在本机完成，不发起任何网络请求，不上传票据图像或识别文本；模型随应用分发或从本地目录加载。
+- **降级语义**：OCR 依赖或模型缺失、识别失败、识别不到字段时返回空字段，文件仍可加入台账、参与合并与打印，不阻断其他文件；OCR 结果附带 `_source='ocr'`、`_confidence`、`_needs_review` 标记，不破坏既有字段键名与 MCP 返回结构。
+- **体积说明**：随包收集 OCR 运行时与模型后，单平台安装包体积增量约 170–180MB（主要来自 onnxruntime 与 OpenCV），打包产物包含 `rapidocr_onnxruntime/models/*.onnx`。
+- **验证命令**：
+  ```bash
+  # 源码态冒烟识别（输出字段与单页耗时）
+  python scripts/ocr_smoke.py tests/fixtures/ocr/vat_common.png
+  # 打包产物冒烟识别（macOS 示例）
+  dist/票易合.app/Contents/MacOS/票易合 --ocr-smoke tests/fixtures/ocr/vat_common.png
+  # OCR 单元测试
+  cd tests && python -m pytest test_ocr_extraction.py -q
+  ```
+- **许可证**：OCR 运行时与模型均为宽松许可证（Apache-2.0 / MIT / BSD），详见仓库根目录 [`NOTICE`](NOTICE)。
 
 #### MCP Server 使用
 
@@ -98,6 +126,9 @@ python code/main.py --mcp-server --transport sse --host 127.0.0.1 --port 8766
 | 变量名 | 说明 | 默认值 |
 |---|---|---|
 | `PYYH_LOG_LEVEL` | MCP Server 日志级别（DEBUG/INFO/WARNING/ERROR） | `INFO` |
+| `INVOICE_TOOL_OCR_ENABLED` | 是否启用本地 OCR 回退（`1`/`0`，覆盖 `config.json`） | 跟随配置（默认关闭） |
+| `INVOICE_TOOL_OCR_PRECISION` | OCR 精度档位（`fast`/`standard`/`precise`） | 跟随配置（`standard`） |
+| `INVOICE_TOOL_OCR_MODEL_DIR` | 自定义 OCR 模型目录 | `code/res/ocr_models`（存在时） |
 
 ##### Claude Desktop 配置示例（stdio）
 

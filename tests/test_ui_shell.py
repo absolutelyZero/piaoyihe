@@ -133,12 +133,17 @@ class UIShellTests(unittest.TestCase):
         w = self.window
         primary = [b.text() for b in w.findChildren(QPushButton)
                    if b.objectName() == "primaryButton"]
-        self.assertEqual(primary, ["合并 PDF"])
+        self.assertEqual(sorted(primary), sorted(["合并 PDF", "打印"]))
         danger = [b.text() for b in w.findChildren(QPushButton)
                   if b.objectName() == "dangerButton"]
         self.assertTrue(any("删除" in text for text in danger), danger)
         self.assertTrue(any("清空" in text for text in danger), danger)
         self.assertIn(w.merge_btn, w.output_bar.findChildren(QPushButton))
+        self.assertIn(w.print_btn, w.output_bar.findChildren(QPushButton))
+        layout = w.output_bar.layout()
+        self.assertGreater(layout.indexOf(w.print_btn), layout.indexOf(w.merge_btn))
+        self.assertEqual((w.merge_btn.width(), w.merge_btn.height()), (152, 40))
+        self.assertEqual((w.print_btn.width(), w.print_btn.height()), (152, 40))
 
     def test_05_config_loaded_and_status_synced(self):
         w = self.window

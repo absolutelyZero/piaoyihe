@@ -70,6 +70,14 @@ def _parse_args(argv=None):
         help=argparse.SUPPRESS
     )
     parser.add_argument(
+        "--ocr-smoke",
+        nargs="?",
+        const="",
+        default=None,
+        dest="ocr_smoke",
+        help=argparse.SUPPRESS
+    )
+    parser.add_argument(
         "--transport",
         type=str,
         choices=["stdio", "sse"],
@@ -268,6 +276,26 @@ def main(argv=None):
         import starlette
         import httpx
         print("mcp deps ok")
+        return 0
+
+    if args.ocr_smoke is not None:
+        # 打包验证专用：用打包产物内的 OCR 运行时与模型识别一张样例
+        sample = args.ocr_smoke
+        if not sample:
+            print("用法: --ocr-smoke <图片或PDF路径>")
+            return 2
+        from core.ocr_service import OCRService
+        service = OCRService.get_instance()
+        info = service.extract_invoice_fields(sample)
+        if not info:
+            print("ocr smoke failed")
+            return 1
+        import json
+        print(json.dumps({
+            k: info.get(k) for k in
+            ('amount', 'tax_amount', 'invoice_date', 'invoice_code',
+             'invoice_type_key', '_source', '_needs_review')
+        }, ensure_ascii=False))
         return 0
 
     if args.mcp_server:

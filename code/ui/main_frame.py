@@ -1101,6 +1101,7 @@ class MainWindow(QMainWindow):
         )
         self.file_load_worker.progress.connect(self._on_file_load_progress)
         self.file_load_worker.file_loaded.connect(self._on_file_loaded)
+        self.file_load_worker.file_ocr_updated.connect(self._on_file_ocr_updated)
         self.file_load_worker.finished.connect(self._on_file_load_finished)
         self.file_load_worker.error.connect(self._on_file_load_error)
         self.file_load_worker.start()
@@ -1124,6 +1125,20 @@ class MainWindow(QMainWindow):
             file_info: 文件信息字典
         """
         self.file_list.add_file_info(file_info)
+
+    def _on_file_ocr_updated(self, file_info):
+        """
+        单个文件 OCR 回填完成后的回调
+
+        功能描述:
+            后台 OCR 完成后原地更新台账行字段与状态标记，并刷新统计与预览；
+            不重建表格、不改变行序与当前选中行。
+
+        参数:
+            file_info: OCR 回填数据字典（至少含 path）
+        """
+        if self.file_list.update_file_info(file_info):
+            self._update_stats()
 
     def _on_file_load_finished(self, success, message):
         """

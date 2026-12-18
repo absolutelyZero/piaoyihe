@@ -24,16 +24,18 @@ PiaoYiHe (票易合) is a cross-platform desktop application built with Python +
 - Support delete selected and delete all operations
 - **Batch Rename**: Support custom rules for batch renaming based on invoice fields (invoice type, invoice number, product type, invoice date, buyer name, seller name, amount)
 - **In-app Print**: Click "Print" at the right of the output bar to prepare the print content in the background and open the system print dialog; the app prints directly after confirmation without requiring an output path or an external program, and remembers the last printer, copies, duplex and color settings
+- **Local OCR Fallback (optional)**: text layer first — text-based PDFs and OFDs keep their existing extraction and performance; only image invoices (`.png`/`.jpg`/`.jpeg`) and scanned PDFs without a usable text layer call the local OCR engine (RapidOCR + ONNX Runtime) when enabled, extracting amount, tax, invoice date, invoice number, buyer/seller names and invoice type. Recognition runs fully offline with no upload; amounts are cross-checked (tax-inclusive = pre-tax + tax, Chinese uppercase amount), conflicting or low-confidence fields are not silently filled and are marked for review; missing runtime/models degrade to empty fields without blocking merge or print. OCR is optional and disabled by default (see "OCR Fallback" below)
 - **Auto Update Check**: Automatically check for new versions on startup, supports version update notifications
 - **MCP Server**: Built-in Model Context Protocol server, allowing AI clients (Claude Desktop, Cursor, etc.) to invoke core capabilities through standard MCP protocol
 
 #### Installation Guide
 
-1. Install Python 3 environment
+1. Install Python 3 (Python 3.13 recommended; `onnxruntime` currently has no official Python 3.14 wheel, so OCR dependencies are skipped and OCR gracefully degrades on Python 3.14)
 2. Install dependencies:
    ```bash
-   pip install PySide6 PyMuPDF pyinstaller
+   pip install -r requirements.txt
    ```
+   (For basic features only, `pip install PySide6 PyMuPDF pyinstaller` also works; OCR dependencies `rapidocr-onnxruntime` and `onnxruntime` are installed automatically from `requirements.txt` on Python < 3.14)
 3. Clone the project and run:
    ```bash
    python code/main.py
@@ -50,6 +52,32 @@ PiaoYiHe (票易合) is a cross-platform desktop application built with Python +
 5. **View Statistics**: The right panel displays file count and amount statistics
 6. **Merge Files**: Click the "Merge PDF" button to generate the merged PDF
 7. **Print Output**: Click the "Print" button in the output bar, or check "Print after merge"; the in-app system print dialog appears and prints directly after confirmation, with no need to open the merged file or fill in an output path. "Open after merge" only opens the merged output file; "Open after merge" and "Print after merge" are independent and can both be checked
+
+#### OCR Fallback (images / scanned PDFs)
+
+- **Trigger policy**: text layer first. Text-based PDFs and OFDs keep using the existing extractors and never call OCR; only image files and scanned PDFs without a usable text layer fall back to local OCR when enabled.
+- **Configuration** (`code/config.json`; old configs without these keys use defaults):
+  - `ocr_enabled`: enable OCR fallback, default `false` (behavior identical to before when disabled)
+  - `ocr_precision`: `fast` (long edge 1280) / `standard` (1920, default) / `precise` (2800)
+  - `ocr_min_confidence`: minimum word confidence, default `0.3`; key fields require higher confidence, otherwise left empty and marked for review
+- **Environment overrides** (for MCP / CLI / CI smoke):
+  - `INVOICE_TOOL_OCR_ENABLED=1` force-enable OCR (`0` disables, overriding config)
+  - `INVOICE_TOOL_OCR_PRECISION=standard` override precision preset
+  - `INVOICE_TOOL_OCR_MODEL_DIR=/path/to/models` use a custom model directory
+- **Custom models**: place `det` / `rec` / `cls` ONNX models in `code/res/ocr_models/` (e.g. `det.onnx`, `rec.onnx`, `cls.onnx`) to override the bundled PP-OCRv3 ONNX models shipped with `rapidocr-onnxruntime`.
+- **Offline & privacy**: recognition runs entirely on the local machine, makes no network requests, and never uploads invoice images or recognized text; models ship with the app or load from a local directory.
+- **Degradation**: when the OCR runtime or models are missing, or recognition fails / yields no fields, fields stay empty and the file can still be listed, merged and printed without blocking other files. OCR results carry `_source='ocr'`, `_confidence` and `_needs_review` markers while keeping existing keys and MCP response structures compatible.
+- **Package size**: bundling the OCR runtime and models adds roughly 170–180 MB per platform (mostly onnxruntime and OpenCV); packaged builds contain `rapidocr_onnxruntime/models/*.onnx`.
+- **Verification commands**:
+  ```bash
+  # Source smoke recognition (prints fields and per-page latency)
+  python scripts/ocr_smoke.py tests/fixtures/ocr/vat_common.png
+  # Packaged smoke recognition (macOS example)
+  dist/票易合.app/Contents/MacOS/票易合 --ocr-smoke tests/fixtures/ocr/vat_common.png
+  # OCR unit tests
+  cd tests && python -m pytest test_ocr_extraction.py -q
+  ```
+- **Licenses**: OCR runtime and models use permissive licenses (Apache-2.0 / MIT / BSD); see [`NOTICE`](NOTICE).
 
 #### MCP Server Usage
 
@@ -82,6 +110,9 @@ python code/main.py --mcp-server --transport sse --host 127.0.0.1 --port 8766
 | Variable | Description | Default |
 |---|---|---|
 | `PYYH_LOG_LEVEL` | MCP Server log level (DEBUG/INFO/WARNING/ERROR) | `INFO` |
+| `INVOICE_TOOL_OCR_ENABLED` | Enable local OCR fallback (`1`/`0`, overrides `config.json`) | From config (off by default) |
+| `INVOICE_TOOL_OCR_PRECISION` | OCR precision preset (`fast`/`standard`/`precise`) | From config (`standard`) |
+| `INVOICE_TOOL_OCR_MODEL_DIR` | Custom OCR model directory | `code/res/ocr_models` (when present) |
 
 ##### Claude Desktop Configuration Example (stdio)
 

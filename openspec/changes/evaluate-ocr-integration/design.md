@@ -3,7 +3,7 @@
 ## Context
 
 - 当前提取链路：`PDFHandler.extract_all_invoice_info()` → `InvoiceExtractorFactory.get_extractor()` → 各票种 extractor；`InvoiceExtractor.__enter__` 用 `fitz.open()` 读取 `page.get_text(sort="block")`。无文字层的扫描件匹配不到任何票种关键字，返回 `None`。
-- 台账加载：`FileListPanel.build_file_info()` 对 `is_image_file()` / `is_ofd_file()` 直接返回空字段；`FileLoadWorker` 在 QThread 中逐个调用。MCP 的 `extract_invoice_info` 直接调用 `extract_all_invoice_info()`。
+- 台账加载：`FileListPanel.build_file_info()` 对 `is_image_file()` / `is_ofd_file()` 直接返回空字段；`FileLoadWorker` 在 QThread 中逐个调用。MCP 的 `extract_invoice_info` 直接调用 `extract_all_invoice_info()`。当前实现中 `build_file_info()` 在图片/无文字层 PDF 上同步调用 OCR（首次引擎加载约 1.5–2s，之后每页约 1–2s），`file_loaded` 要等 OCR 结束才 emit，导致拖入多张图片时文件名逐张延迟出现、首屏明显卡顿。
 - 依赖现状：Python 3.13 CI（Windows/macOS x64+arm64）、本地 3.14；`requirements.txt` 只有 PyMuPDF/PySide6/Pillow/requests/openpyxl/mcp/ofd2pdf，无 OCR 运行时。PyInstaller spec 已用 `collect_data_files` 处理可选平台依赖（ofd2pdf 先例）。
 - 参考项目 `erma0/fapiao-print`（MIT）：Tauri 2 + Rust，OCR 通过 `ocr-rs 2.4`（PP-OCRv6 small 检测/识别 + MNN，模型 `PP-OCRv6_small_det.mnn` / `PP-OCRv6_small_rec.mnn` / `ppocr_keys_v6_small.txt`）实现；默认标准档长边 1920px、快速 1280、精确 2800；最小置信度 0.3；`with_parallel(false)` 避开 MNN 非线程安全；EXIF 修正 + 对比度增强；字段解析在 `src/ocr.js`（文本优先 + 坐标回退、金额/大写金额互证）。其 OCR 仅桌面版启用（`ocr` feature + Windows 构建），Web 版无 OCR；参考代码是 Rust/JS，不能直接 import 到 Python 项目。
 - 现有测试夹具：`tests/fixtures/invoices/` 11 个 PDF，其中 `HbPMdk.pdf` 文字层为 0 且含图片，可作为扫描件回退样本；其余多数为文字型 PDF。现有仓库无图片票据样本（`scripts/evaluate_invoice_extraction.py` 提到 14 张图片票据未入库），需补充脱敏图片夹具。
@@ -45,9 +45,12 @@
 - 结果新增内部来源标记（如 `_source: 'ocr'`、`_confidence`、`_needs_review`），不破坏既有键名；UI 以行内小标识/提示展示「OCR」或「需核对」。
 - 备选：直接把 JS 逻辑用 Node 子进程执行（引入 Node 运行时，体积与打包复杂度高）；不推荐。
 
-### D5. 接入点与线程模型
+### D5. 接入点与线程模型（两阶段：先入列、后台回填）
 - 新增 `code/core/ocr_service.py`（懒加载引擎、模型路径解析、图像预处理、识别、字段解析）与可选配置键（`ocr_enabled` 默认 false/或首次可用时提示开启；`ocr_precision` 默认 standard）。配置放 `code/config.json` 兼容旧配置缺省。
-- `FileListPanel.build_file_info()`：图片/扫描件在 OCR 启用时调用 OCR 服务；`FileLoadWorker` 继续在后台线程逐文件执行，复用现有进度信号。首次加载模型可能耗时 1-2s，需在后台完成并显示加载状态。
+- **阶段 1（快速入列）**：`FileListPanel.build_base_file_info()` 只做 stat 与类型判断；文字型 PDF 保持现有文字层提取（毫秒级）不变；图片与无文字层 PDF 先返回空字段行并附 `_ocr_pending=True`，不调用 OCR。`FileLoadWorker` 立即 emit `file_loaded`，文件名、路径、大小、修改时间马上出现在台账；识别中的行在文件名后显示「OCR 识别中」芯片（`accentTint`/`accentBorder`/`accent`，不新增色值），字段保持空值。
+- **阶段 2（后台回填）**：`FileLoadWorker` 在同一后台线程内对 `_ocr_pending` 文件逐个串行调用 OCR（引擎单例串行，不并发）；完成后 emit 新信号 `file_ocr_updated(file_info)`（携带路径、字段、`_source`、`_confidence`、`_needs_review`，并清除 `_ocr_pending`）。主线程 `_on_file_ocr_updated` 调用 `FileListPanel.update_file_info()` 原地更新该行九列字段与芯片：识别成功且无需核对显示「OCR」，需核对显示「需核对」且字段显示 `—`；失败或未识别时清除「OCR 识别中」芯片并保持空字段，不阻断其他文件。回填不重建表格、不改行序、保留当前选中行，并刷新统计与重复检测。
+- **进度与完成语义**：`progress` 按「N 个入列 + M 个 OCR 识别」总步数推进，避免进度条回退；`finished` 仍在全部 OCR 结束后发出，保持现有「加载完成」与按钮状态机不变。
+- `build_file_info()` 保留同步语义（内部调用基础行构建 + OCR 回填），供 MCP、测试及非 worker 调用方使用，既有接口与返回键名不变。
 - MCP `extract_invoice_info`/批量接口复用同一 `PDFHandler` 入口，因此自动获得 OCR 回退；返回结构保持 `info` 字典兼容。
 - 批处理并发：OCR 引擎单例串行或小批量（参考项目禁用 rayon 并行，MNN 非线程安全），批内 batch 16；避免多线程同时调用同一 session。
 
@@ -65,7 +68,7 @@
 - [OCR 运行时跨平台/打包失败（尤其 PyInstaller + onnxruntime/Paddle）] → 先做 1 天 PoC 双平台验证；失败则切 Rust sidecar（D2-B），并把 OCR 做成可选 feature。
 - [模型体积导致安装包膨胀（PP-OCRv6 small + 运行时约数十~百 MB）] → 用轻量 small 模型；仅桌面端启用；评估安装包/便携版拆分（参考项目分轻量版/OCR 版），必要时提供按需下载但需满足离线/隐私约束（首期建议随包分发）。
 - [OCR 误识别导致金额/发票号错误] → 金额互证 + 低置信留空 + 需人工确认标记；不静默覆盖文字层；回归测试覆盖典型错读（如 ¥/1 混淆）。
-- [MNN/ONNX 引擎线程安全与 UI 卡顿] → 后台线程 + 单引擎串行/批处理；加载模型时显示状态。
+- [MNN/ONNX 引擎线程安全与 UI 卡顿] → 后台线程 + 单引擎串行/批处理；采用「先入列、后台回填」两阶段加载，文件名等基础信息立即显示并带「OCR 识别中」芯片，OCR 完成后原地更新；回填时按路径定位行（排序开启时以表格行映射为准），不重建表格、不改行序。
 - [现有 `image-merge-support` 规范规定图片跳过字段提取，直接实现会与规范冲突] → 本变更已用 MODIFIED 增量更新该 requirement，明确 OCR 启用时回退识别、未启用保持空字段。
 - [无图片票据真实样本，准确率无法在仓库内验证] → 需要补充脱敏图片 fixture（至少 5 类票种各 1 张）后再做准确率基线；首期先以 `HbPMdk.pdf`（无文字层 PDF）和人工构造图片样本验证链路。
 
@@ -73,9 +76,10 @@
 
 按 `AGENTS.md` 与 `openspec/config.yaml` 的全局契约，本变更实施时必须同步维护 `req/全局界面原型.html`：
 
-- **P8 区块**：当前以「待实施」状态预留了 OCR 行的界面落点（文件名后的 `OCR` / `需核对` 芯片、失败降级为空字段的行、九列不变）。实施时把该区块状态改为已实现，并补上设置中的 OCR 开关示意。
-- **规范矩阵**：把 `ocr-fallback-extraction` 从「待实施」改为「已实现」，条目数保持与 `spec.md` 的 `### Requirement` 数量一致（当前 6 条）。
-- **令牌约束**：OCR 相关状态色只能复用 `code/ui/tokens.py` 的既有语义令牌（`accent` 表示 OCR 来源、`warning` 表示需核对），不得新增色值。
+- **P8 区块**：把 OCR 行的界面落点改为已实现状态（文件名后的 `OCR 识别中` / `OCR` / `需核对` 芯片、失败降级为空字段的行、九列不变），并补上设置中的 OCR 开关示意。
+- **原型门禁**：新增「OCR 识别中」行内芯片属于界面新增状态，实施 UI 代码前必须先在 `req/ui.pen` 新建「待审核」帧展示识别中芯片方案（不改动现有主工作台帧），待用户审核通过后再实现。
+- **规范矩阵**：把 `ocr-fallback-extraction` 从「待实施」改为「已实现」，条目数保持与 `spec.md` 的 `### Requirement` 数量一致（新增异步回填 Requirement 后为 7 条）。
+- **令牌约束**：OCR 相关状态色只能复用 `code/ui/tokens.py` 的既有语义令牌（`accent` 表示 OCR 来源/识别中、`warning` 表示需核对），不得新增色值。
 
 ## Migration Plan
 

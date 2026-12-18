@@ -64,6 +64,30 @@ def normalize_rotation(angle):
     return value
 
 
+def pdf_has_usable_text(pdf_path):
+    """
+    判断 PDF 是否存在可用的文字层（模块级纯函数）
+
+    功能描述:
+        供 ``PDFHandler`` 与 UI 台账加载共用：所有页面文字层去空白后
+        字符数达到阈值即视为有可用文字层，不进入 OCR 回退。
+
+    参数:
+        pdf_path: PDF 文件路径
+
+    返回值:
+        bool: 有可用文字层返回 True；打开失败或无文字层返回 False
+    """
+    try:
+        import re
+        from .ocr_service import MIN_USABLE_TEXT_CHARS
+        with fitz.open(pdf_path) as doc:
+            text = ''.join(page.get_text() for page in doc)
+        return len(re.sub(r'\s+', '', text)) >= MIN_USABLE_TEXT_CHARS
+    except Exception:
+        return False
+
+
 def is_supported_file(file_path):
     """
     判断文件是否为支持处理的文件（PDF / 图片 / OFD）
@@ -1066,33 +1090,91 @@ class PDFHandler:
 
         return 0.0
 
+    def _pdf_has_usable_text(self, pdf_path):
+        """
+        判断 PDF 是否存在可用的文字层
+
+        功能描述:
+            用于「文字层优先、OCR 回退」判定：仅当所有页面文字层去空白后
+            字符数低于阈值（扫描件/纯图片 PDF）时才允许进入 OCR 回退。
+
+        参数:
+            pdf_path: PDF 文件路径
+
+        返回值:
+            bool: 有可用文字层返回 True，否则返回 False
+        """
+        return pdf_has_usable_text(pdf_path)
+
+    def _extract_by_ocr(self, file_path):
+        """
+        OCR 回退提取入口（仅图片或无文字层 PDF 调用）
+
+        功能描述:
+            检查 OCR 开关与运行时可用性，调用本地 OCR 服务识别并解析字段。
+            任何异常都只记录日志并返回 None，不影响文件参与合并打印。
+
+        参数:
+            file_path: 图片或 PDF 文件路径
+
+        返回值:
+            dict or None: OCR 字段字典（含 _source='ocr' 等标记），失败返回 None
+        """
+        try:
+            from .ocr_service import is_ocr_enabled, get_ocr_service
+            if not is_ocr_enabled():
+                return None
+            service = get_ocr_service()
+            if not service.available():
+                return None
+            return service.extract_invoice_fields(file_path)
+        except Exception as e:
+            print(f"OCR 提取发票信息失败: {str(e)}")
+            return None
+
     def extract_all_invoice_info(self, pdf_path):
         """
         一次性提取所有发票信息
 
-        通过工厂模式获取合适的提取器，调用其extract_all方法
+        功能描述:
+            文字层优先：PDF 优先走既有票种 extractor（OFD 维持现状）；
+            仅图片文件、或文字层为空/无可用文字层的扫描件 PDF，才在 OCR
+            启用且可用时回退到本地 OCR 识别。
 
-        Args:
-            pdf_path: PDF文件路径
+        参数:
+            pdf_path: 文件路径（PDF / 图片 / OFD）
 
-        Returns:
-            dict or None: 包含所有字段信息的字典，无法识别则返回None
+        返回值:
+            dict or None: 包含所有字段信息的字典，无法识别则返回 None
                 - amount: 金额
                 - invoice_date: 开票日期
                 - invoice_type: 发票类型
                 - product_type: 商品类型
                 - buyer_name: 购买方名称
                 - seller_name: 销售方名称
+                - OCR 结果额外包含 _source='ocr'、_confidence、_needs_review
         """
         try:
+            # 图片文件：仅 OCR 启用且可用时回退识别，否则保持既有行为
+            if is_image_file(pdf_path):
+                return self._extract_by_ocr(pdf_path)
+
+            # OFD 维持现状（由 OFD 提取路径处理）
+            if is_ofd_file(pdf_path):
+                return None
+
             extractor = InvoiceExtractorFactory.get_extractor(pdf_path)
 
             if extractor:
                 with extractor:
                     return extractor.extract_all()
-            else:
-                # 无法识别该文件类型（可能是图片）
+
+            # 无匹配提取器：有可用文字层说明不是扫描件，不回退 OCR
+            if pdf_path.lower().endswith('.pdf') and self._pdf_has_usable_text(pdf_path):
                 return None
+
+            # 无文字层 PDF（扫描件）→ OCR 回退
+            return self._extract_by_ocr(pdf_path)
         except Exception as e:
             print(f"提取发票信息失败: {str(e)}")
             return None

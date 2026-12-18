@@ -13,17 +13,19 @@ import fitz  # PyMuPDF
 from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtWidgets import (
     QWidget, QTableWidget, QVBoxLayout, QHBoxLayout, QTableWidgetItem,
-    QHeaderView, QAbstractItemView, QMenu, QLabel, QFrame, QWidgetAction
+    QHeaderView, QAbstractItemView, QMenu, QLabel, QFrame, QWidgetAction,
+    QStyledItemDelegate, QStyleOptionViewItem, QStyle, QApplication
 )
-from PySide6.QtCore import Qt, Signal, QUrl, QTimer, QPoint, QSize, QRectF
+from PySide6.QtCore import Qt, Signal, QUrl, QTimer, QPoint, QSize, QRectF, QRect
 from PySide6.QtGui import (
-    QDesktopServices, QAction, QPixmap, QCursor, QIcon, QColor, QPainter, QTransform
+    QDesktopServices, QAction, QPixmap, QCursor, QIcon, QColor, QPainter, QTransform,
+    QFont, QFontMetrics, QPen, QBrush, QPalette
 )
 from core.invoice_service import InvoiceService
-from core.pdf_handler import is_image_file, normalize_rotation
+from core.pdf_handler import is_image_file, normalize_rotation, pdf_has_usable_text
 from core.ofd_converter import is_ofd_file, render_ofd_pages
 from ui.theme import AppTheme
-from ui.tokens import numeric_font, header_font
+from ui.tokens import numeric_font, header_font, FONT_SIZE, FONT_WEIGHT
 
 
 class IconMenuAction(QWidgetAction):
@@ -260,6 +262,103 @@ COLUMN_WIDTH_SAVE_DELAY_MS = 300
 # 单张发票每次旋转的步长（顺时针角度）
 ROTATION_STEP = 90
 
+# 台账文件名列的 OCR 来源标记角色：值 'OCR' / '需核对' / None
+OCR_MARKER_ROLE = Qt.ItemDataRole.UserRole + 1
+
+# OCR 芯片与文件名之间的间距（px），与 req/ui.pen 待审核帧一致
+OCR_CHIP_GAP = 6
+OCR_CHIP_PADDING_X = 6
+OCR_CHIP_PADDING_Y = 2
+OCR_CHIP_RADIUS = 4
+
+
+class FileNameDelegate(QStyledItemDelegate):
+    """台账文件名列委托：文件名后绘制 OCR / 需核对 芯片（不新增列）。
+
+    通过 QTableWidgetItem 的 OCR_MARKER_ROLE 读取标记，保留既有 item
+    文本（排序、重复后缀仍走 item.text()），芯片仅作为绘制装饰。
+    """
+
+    def __init__(self, panel, parent=None):
+        super().__init__(parent)
+        self._panel = panel
+
+    def paint(self, painter, option, index):
+        marker = index.data(OCR_MARKER_ROLE) or ''
+        if not marker:
+            super().paint(painter, option, index)
+            return
+
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        opt.text = ''
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+
+        tokens = self._panel.theme.tokens
+        fg = index.data(Qt.ItemDataRole.ForegroundRole)
+        if isinstance(fg, QBrush):
+            text_color = fg.color()
+        elif isinstance(fg, QColor):
+            text_color = fg
+        else:
+            role = (QPalette.ColorRole.HighlightedText
+                    if option.state & QStyle.StateFlag.State_Selected
+                    else QPalette.ColorRole.Text)
+            text_color = opt.palette.color(role)
+
+        chip_font = QFont(opt.font)
+        chip_font.setPixelSize(FONT_SIZE['micro'])
+        chip_font.setWeight(QFont.Weight(FONT_WEIGHT['semibold']))
+        chip_fm = QFontMetrics(chip_font)
+        chip_w = chip_fm.horizontalAdvance(marker) + OCR_CHIP_PADDING_X * 2
+        chip_h = min(chip_fm.height() + OCR_CHIP_PADDING_Y * 2,
+                     max(16, opt.rect.height() - 6))
+
+        rect = opt.rect.adjusted(4, 0, -4, 0)
+        text_avail = max(0, rect.width() - chip_w - OCR_CHIP_GAP)
+        text_fm = QFontMetrics(opt.font)
+        elided = text_fm.elidedText(text, Qt.TextElideMode.ElideRight, text_avail)
+        text_w = min(text_fm.horizontalAdvance(elided), text_avail)
+
+        if marker == '需核对':
+            bg = QColor(tokens['warning_tint'])
+            border = QColor(tokens['warning_border'])
+            chip_fg = QColor(tokens['warning'])
+        else:
+            bg = QColor(tokens['accent_tint'])
+            border = QColor(tokens['accent_border'])
+            chip_fg = QColor(tokens['accent'])
+
+        painter.save()
+        painter.setFont(opt.font)
+        painter.setPen(text_color)
+        painter.drawText(
+            QRect(rect.left(), rect.top(), text_w, rect.height()),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            elided,
+        )
+        chip_rect = QRect(
+            rect.left() + text_w + OCR_CHIP_GAP,
+            rect.center().y() - chip_h // 2,
+            chip_w,
+            chip_h,
+        )
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(QPen(border, 1))
+        painter.setBrush(bg)
+        painter.drawRoundedRect(
+            QRectF(chip_rect).adjusted(0.5, 0.5, -0.5, -0.5),
+            OCR_CHIP_RADIUS,
+            OCR_CHIP_RADIUS,
+        )
+        painter.setFont(chip_font)
+        painter.setPen(chip_fg)
+        painter.drawText(chip_rect, Qt.AlignmentFlag.AlignCenter, marker)
+        painter.restore()
+
+
 # 首列预览图标的构成：24px 画布内居中放 16px 眼睛，右下角留 8px 给方向角标。
 # 眼睛固定居中（不随角标移动），所以已旋转行与未旋转行的眼睛像素位置完全一致，
 # 台账首列的图标不会因为加了角标而错位；角标画在画布右下角、不压住眼睛图形。
@@ -486,6 +585,34 @@ class FileListPanel(QWidget):
         painter.end()
         return QIcon(canvas)
 
+    @staticmethod
+    def _ocr_marker_for(file_info):
+        """根据台账行数据返回文件名列芯片文案（无标记返回空串）"""
+        if file_info.get('_ocr_pending'):
+            return 'OCR 识别中'
+        if file_info.get('_source') == 'ocr':
+            return '需核对' if file_info.get('_needs_review') else 'OCR'
+        return ''
+
+    @staticmethod
+    def _needs_review(file_info):
+        """OCR 结果被标记为需核对时，数值/文本列显示占位符而非猜测值"""
+        return file_info.get('_source') == 'ocr' and bool(file_info.get('_needs_review'))
+
+    def _amount_text(self, file_info, value):
+        return "—" if self._needs_review(file_info) else f"{value:,.2f}"
+
+    def _text_value(self, file_info, value):
+        return "—" if self._needs_review(file_info) else value
+
+    def _build_name_item(self, file_info):
+        """构造文件名单元格（item 文本保留原名，OCR 标记写入独立角色）"""
+        name_item = QTableWidgetItem(file_info['name'])
+        marker = self._ocr_marker_for(file_info)
+        if marker:
+            name_item.setData(OCR_MARKER_ROLE, marker)
+        return name_item
+
     def _build_preview_item(self, file_info):
         """构造首列预览单元格（图标、对齐、角度提示）"""
         rotation = normalize_rotation(file_info.get('rotation', 0))
@@ -644,6 +771,9 @@ class FileListPanel(QWidget):
         # v2：表格样式统一由 ui.tokens 的全局 QSS 提供（含深浅主题自动映射）。
         # 保留 9 列，分栏变窄时通过横向滚动查看，不允许裁掉列。
         self.table.setObjectName("ledgerTable")
+        # 文件名列（第 2 列）由委托绘制 OCR / 需核对 芯片，不新增列
+        self._name_delegate = FileNameDelegate(self, self.table)
+        self.table.setItemDelegateForColumn(2, self._name_delegate)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         # 表头最小列宽：默认 36，保护首列图标与数字列不被压扁
@@ -865,6 +995,7 @@ class FileListPanel(QWidget):
             self._apply_header_colors()
             self._apply_financial_cell_style()
             self._refresh_rotation_icons()
+            self.table.viewport().update()
         except Exception:
             pass
     
@@ -1249,7 +1380,9 @@ class FileListPanel(QWidget):
 
         for row in range(self.table.rowCount()):
             code_item = self.table.item(row, 1)
-            code = code_item.text() if code_item else ""
+            code = code_item.data(Qt.ItemDataRole.UserRole) if code_item else ""
+            if not code and code_item is not None:
+                code = code_item.text()
             is_duplicate = bool(code) and code in self._duplicate_codes
             if is_duplicate:
                 duplicate_rows += 1
@@ -1350,21 +1483,24 @@ class FileListPanel(QWidget):
             preview_item = self._build_preview_item(file_info)
 
             # 发票号码列（第1列）
-            code_item = QTableWidgetItem(file_info.get('invoice_code', ''))
-            code_item.setData(Qt.ItemDataRole.UserRole, file_info.get('invoice_code', ''))
+            code_value = file_info.get('invoice_code', '')
+            code_item = QTableWidgetItem(self._text_value(file_info, code_value))
+            code_item.setData(Qt.ItemDataRole.UserRole, code_value)
 
-            name_item = QTableWidgetItem(file_info['name'])
+            name_item = self._build_name_item(file_info)
 
             amount_item = QTableWidgetItem()
-            amount_item.setData(Qt.ItemDataRole.DisplayRole, f"{file_info['amount']:,.2f}")
+            amount_item.setData(Qt.ItemDataRole.DisplayRole, self._amount_text(file_info, file_info['amount']))
             amount_item.setData(Qt.ItemDataRole.UserRole, file_info['amount'])
 
             tax_item = QTableWidgetItem()
-            tax_item.setData(Qt.ItemDataRole.DisplayRole, f"{file_info.get('tax_amount', 0.0):,.2f}")
-            tax_item.setData(Qt.ItemDataRole.UserRole, file_info.get('tax_amount', 0.0))
+            tax_value = file_info.get('tax_amount', 0.0)
+            tax_item.setData(Qt.ItemDataRole.DisplayRole, self._amount_text(file_info, tax_value))
+            tax_item.setData(Qt.ItemDataRole.UserRole, tax_value)
 
-            date_item = QTableWidgetItem(file_info['invoice_date'])
-            date_item.setData(Qt.ItemDataRole.UserRole, file_info['invoice_date'])
+            date_value = file_info['invoice_date']
+            date_item = QTableWidgetItem(self._text_value(file_info, date_value))
+            date_item.setData(Qt.ItemDataRole.UserRole, date_value)
 
             path_item = QTableWidgetItem(file_info['path'])
             mod_item = QTableWidgetItem(file_info['mod_time'])
@@ -1387,39 +1523,118 @@ class FileListPanel(QWidget):
         self.sync_empty_overlay()
 
     @staticmethod
-    def build_file_info(pdf_handler, file_path):
+    def _empty_file_info(file_name, file_path, mod_time_str, file_size):
+        """构造字段全空的台账行数据（图片/OFD/OCR 失败时的降级结构）"""
+        return {
+            'name': file_name,
+            'amount': 0.0,
+            'invoice_date': '',
+            'invoice_code': '',
+            'tax_amount': 0.0,
+            'path': file_path,
+            'mod_time': mod_time_str,
+            'size': f"{file_size:.2f} KB",
+            'rotation': 0
+        }
+
+    @staticmethod
+    def _extract_ocr_fields(file_path):
+        """调用本地 OCR 服务提取字段；未启用、不可用或失败均返回 None"""
+        try:
+            from core.ocr_service import is_ocr_enabled, get_ocr_service
+            if not is_ocr_enabled():
+                return None
+            service = get_ocr_service()
+            if not service.available():
+                return None
+            return service.extract_invoice_fields(file_path)
+        except Exception as e:
+            print(f"OCR 提取发票信息失败 [{file_path}]: {str(e)}")
+            return None
+
+    @staticmethod
+    def _apply_ocr_fields(file_info, ocr_info):
+        """把 OCR 字段与来源标记合并进台账行数据（不覆盖既有键名）"""
+        if not ocr_info:
+            return file_info
+        file_info['amount'] = float(ocr_info.get('amount') or 0.0)
+        file_info['tax_amount'] = float(ocr_info.get('tax_amount') or 0.0)
+        file_info['invoice_date'] = ocr_info.get('invoice_date') or ''
+        file_info['invoice_code'] = ocr_info.get('invoice_code') or ''
+        file_info['_source'] = ocr_info.get('_source', 'ocr')
+        confidence = ocr_info.get('_confidence')
+        if isinstance(confidence, dict):
+            file_info['_confidence'] = dict(confidence)
+        else:
+            try:
+                file_info['_confidence'] = float(confidence or 0.0)
+            except (TypeError, ValueError):
+                file_info['_confidence'] = 0.0
+        file_info['_needs_review'] = bool(ocr_info.get('_needs_review', False))
+        return file_info
+
+    @staticmethod
+    def _is_ocr_enabled():
+        """读取 OCR 开关（轻量判断，不触发 OCR 引擎加载）"""
+        try:
+            from core.ocr_service import is_ocr_enabled
+            return bool(is_ocr_enabled())
+        except Exception:
+            return False
+
+    @staticmethod
+    def build_base_file_info(pdf_handler, file_path):
         """
-        构建文件信息字典
+        构建文件基础信息（快速路径，不执行 OCR）
 
         功能描述:
-            提取 PDF 文件的基本信息和发票字段，返回可在后台线程中构建的数据结构。
+            供「先入列、后台回填」两阶段加载使用：只做文件 stat、类型判断与
+            文字层提取；图片与无文字层 PDF 在 OCR 启用时先返回空字段行并
+            标记 `_ocr_pending=True`，由后台线程识别后再通过 update_file_info 回填。
 
         参数:
             pdf_handler: PDF处理器实例，用于提取发票字段
-            file_path: PDF文件路径
+            file_path: 文件路径
 
         返回值:
-            dict: 包含文件名、金额、发票日期、发票代码、税额、路径、修改时间、大小的字典
+            dict: 基础文件信息字典；需要 OCR 回填时额外包含 `_ocr_pending=True`
         """
         file_name = os.path.basename(file_path)
         file_size = os.path.getsize(file_path) / 1024
         mod_time = os.path.getmtime(file_path)
         mod_time_str = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(mod_time))
 
-        # 图片 / OFD 文件跳过发票字段提取，字段填缺省值
-        if is_image_file(file_path) or is_ofd_file(file_path):
-            return {
-                'name': file_name,
-                'amount': 0.0,
-                'invoice_date': '',
-                'invoice_code': '',
-                'tax_amount': 0.0,
-                'path': file_path,
-                'mod_time': mod_time_str,
-                'size': f"{file_size:.2f} KB",
-                'rotation': 0
-            }
+        # OFD 维持现状：跳过发票字段提取，字段填缺省值
+        if is_ofd_file(file_path):
+            return FileListPanel._empty_file_info(
+                file_name, file_path, mod_time_str, file_size
+            )
 
+        ocr_enabled = FileListPanel._is_ocr_enabled()
+
+        # 图片文件：OCR 启用时先入列并标记待识别，否则保持空字段
+        if is_image_file(file_path):
+            file_info = FileListPanel._empty_file_info(
+                file_name, file_path, mod_time_str, file_size
+            )
+            if ocr_enabled:
+                file_info['_ocr_pending'] = True
+            return file_info
+
+        # 无文字层 PDF（扫描件）：OCR 启用时先入列并标记待识别
+        if ocr_enabled and file_path.lower().endswith('.pdf'):
+            try:
+                is_scan = not pdf_has_usable_text(file_path)
+            except Exception:
+                is_scan = False
+            if is_scan:
+                file_info = FileListPanel._empty_file_info(
+                    file_name, file_path, mod_time_str, file_size
+                )
+                file_info['_ocr_pending'] = True
+                return file_info
+
+        # 文字型 PDF：保持既有文字层提取路径
         amount = pdf_handler.extract_amount(file_path)
         invoice_date = pdf_handler.extract_invoice_date(file_path)
         invoice_code = pdf_handler.extract_invoice_code(file_path)
@@ -1436,6 +1651,140 @@ class FileListPanel(QWidget):
             'size': f"{file_size:.2f} KB",
             'rotation': 0
         }
+
+    @staticmethod
+    def build_file_info(pdf_handler, file_path):
+        """
+        构建文件信息字典（同步语义）
+
+        功能描述:
+            提取 PDF 文件的基本信息和发票字段，返回可在后台线程中构建的数据结构。
+            图片文件与无文字层的扫描件 PDF 在 OCR 启用且可用时走本地 OCR
+            回退；OCR 失败或未启用时降级为空字段，不影响文件加入台账。
+            内部先调用 build_base_file_info，再对需要 OCR 的文件同步识别回填，
+            保持既有调用方（MCP、测试、同步加载）的行为不变。
+
+        参数:
+            pdf_handler: PDF处理器实例，用于提取发票字段
+            file_path: PDF文件路径
+
+        返回值:
+            dict: 包含文件名、金额、发票日期、发票代码、税额、路径、修改时间、大小的字典；
+                  OCR 回退成功时额外包含 _source='ocr'、_confidence、_needs_review
+        """
+        file_info = FileListPanel.build_base_file_info(pdf_handler, file_path)
+        if not file_info.get('_ocr_pending'):
+            return file_info
+
+        ocr_info = FileListPanel._extract_ocr_fields(file_path)
+        if ocr_info:
+            file_info = FileListPanel._apply_ocr_fields(file_info, ocr_info)
+        file_info.pop('_ocr_pending', None)
+        return file_info
+
+    def _find_row_by_path(self, path):
+        """按路径列定位表格行（排序后行序可能与 self.files 不一致）"""
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 6)
+            if item is not None and item.text() == path:
+                return row
+        return -1
+
+    def update_file_info(self, file_info):
+        """
+        原地回填单个文件的 OCR 结果
+
+        功能描述:
+            「先入列、后台回填」的第二阶段：按路径更新 self.files 中对应数据与
+            表格行的字段/标记，不重建表格、不改变 self.files 顺序，并保持当前
+            选中行。回填数据不含 `_source` 时视为 OCR 失败/未识别，清空字段并
+            移除待识别标记（_ocr_pending）。
+
+        参数:
+            file_info: 回填数据字典，至少包含 path；成功时含 amount/tax_amount/
+                       invoice_date/invoice_code/_source/_confidence/_needs_review
+
+        返回值:
+            bool: 找到并更新对应文件返回 True，否则 False
+        """
+        path = file_info.get('path') if isinstance(file_info, dict) else None
+        if not path:
+            return False
+
+        target = None
+        for existing in self.files:
+            if existing.get('path') == path:
+                target = existing
+                break
+        if target is None:
+            return False
+
+        success = bool(file_info.get('_source'))
+        if success:
+            for key in ('amount', 'tax_amount', 'invoice_date', 'invoice_code',
+                        '_source', '_confidence', '_needs_review'):
+                if key in file_info:
+                    target[key] = file_info[key]
+        else:
+            target['amount'] = 0.0
+            target['tax_amount'] = 0.0
+            target['invoice_date'] = ''
+            target['invoice_code'] = ''
+            for key in ('_source', '_confidence', '_needs_review'):
+                target.pop(key, None)
+        target.pop('_ocr_pending', None)
+
+        row = self._find_row_by_path(path)
+        if row >= 0:
+            selected_row = self.table.currentRow()
+            selected_path = None
+            if selected_row >= 0:
+                selected_item = self.table.item(selected_row, 6)
+                if selected_item is not None:
+                    selected_path = selected_item.text()
+
+            was_sorting = self.table.isSortingEnabled()
+            self.table.setSortingEnabled(False)
+
+            code_value = target.get('invoice_code', '')
+            code_item = QTableWidgetItem(self._text_value(target, code_value))
+            code_item.setData(Qt.ItemDataRole.UserRole, code_value)
+
+            name_item = self._build_name_item(target)
+
+            amount = target.get('amount', 0.0)
+            amount_item = QTableWidgetItem()
+            amount_item.setData(Qt.ItemDataRole.DisplayRole, self._amount_text(target, amount))
+            amount_item.setData(Qt.ItemDataRole.UserRole, amount)
+
+            tax_value = target.get('tax_amount', 0.0)
+            tax_item = QTableWidgetItem()
+            tax_item.setData(Qt.ItemDataRole.DisplayRole, self._amount_text(target, tax_value))
+            tax_item.setData(Qt.ItemDataRole.UserRole, tax_value)
+
+            date_value = target.get('invoice_date', '')
+            date_item = QTableWidgetItem(self._text_value(target, date_value))
+            date_item.setData(Qt.ItemDataRole.UserRole, date_value)
+
+            self.table.setItem(row, 1, code_item)
+            self.table.setItem(row, 2, name_item)
+            self.table.setItem(row, 3, amount_item)
+            self.table.setItem(row, 4, tax_item)
+            self.table.setItem(row, 5, date_item)
+            self._apply_financial_cell_style(row)
+
+            if was_sorting:
+                self.table.setSortingEnabled(True)
+
+            # 排序开启时恢复后行位置可能变化，按路径重新选中原来的行
+            if selected_path:
+                new_row = self._find_row_by_path(selected_path)
+                if new_row >= 0 and new_row != self.table.currentRow():
+                    self.table.selectRow(new_row)
+
+        # 发票号码可能从空变为有效值，重新触发重复发票检查
+        self._trigger_duplicate_check()
+        return True
 
     def add_file_info(self, file_info):
         """
@@ -1461,7 +1810,6 @@ class FileListPanel(QWidget):
         row = self.table.rowCount()
         self.table.insertRow(row)
 
-        file_name = file_info['name']
         invoice_code = file_info['invoice_code']
         amount = file_info['amount']
         tax_amount = file_info['tax_amount']
@@ -1473,21 +1821,21 @@ class FileListPanel(QWidget):
         preview_item = self._build_preview_item(file_info)
 
         # 发票代码列（第1列）
-        code_item = QTableWidgetItem(invoice_code)
+        code_item = QTableWidgetItem(self._text_value(file_info, invoice_code))
         code_item.setData(Qt.ItemDataRole.UserRole, invoice_code)
 
-        # 创建表格项并设置数据（用于排序）
-        name_item = QTableWidgetItem(file_name)
+        # 创建表格项并设置数据（用于排序；OCR 标记写入独立角色由委托绘制）
+        name_item = self._build_name_item(file_info)
 
         amount_item = QTableWidgetItem()
-        amount_item.setData(Qt.ItemDataRole.DisplayRole, f"{amount:,.2f}")
+        amount_item.setData(Qt.ItemDataRole.DisplayRole, self._amount_text(file_info, amount))
         amount_item.setData(Qt.ItemDataRole.UserRole, amount)
 
         tax_item = QTableWidgetItem()
-        tax_item.setData(Qt.ItemDataRole.DisplayRole, f"{tax_amount:,.2f}")
+        tax_item.setData(Qt.ItemDataRole.DisplayRole, self._amount_text(file_info, tax_amount))
         tax_item.setData(Qt.ItemDataRole.UserRole, tax_amount)
 
-        date_item = QTableWidgetItem(invoice_date)
+        date_item = QTableWidgetItem(self._text_value(file_info, invoice_date))
         date_item.setData(Qt.ItemDataRole.UserRole, invoice_date)
 
         path_item = QTableWidgetItem(file_path)
@@ -1773,18 +2121,20 @@ class FileListPanel(QWidget):
             code_item = QTableWidgetItem(file_info.get('invoice_code', ''))
             code_item.setData(Qt.ItemDataRole.UserRole, file_info.get('invoice_code', ''))
 
-            name_item = QTableWidgetItem(file_info['name'])
+            name_item = self._build_name_item(file_info)
 
             amount_item = QTableWidgetItem()
-            amount_item.setData(Qt.ItemDataRole.DisplayRole, f"{file_info['amount']:,.2f}")
+            amount_item.setData(Qt.ItemDataRole.DisplayRole, self._amount_text(file_info, file_info['amount']))
             amount_item.setData(Qt.ItemDataRole.UserRole, file_info['amount'])
 
             tax_item = QTableWidgetItem()
-            tax_item.setData(Qt.ItemDataRole.DisplayRole, f"{file_info.get('tax_amount', 0.0):,.2f}")
-            tax_item.setData(Qt.ItemDataRole.UserRole, file_info.get('tax_amount', 0.0))
+            tax_value = file_info.get('tax_amount', 0.0)
+            tax_item.setData(Qt.ItemDataRole.DisplayRole, self._amount_text(file_info, tax_value))
+            tax_item.setData(Qt.ItemDataRole.UserRole, tax_value)
 
-            date_item = QTableWidgetItem(file_info['invoice_date'])
-            date_item.setData(Qt.ItemDataRole.UserRole, file_info['invoice_date'])
+            date_value = file_info['invoice_date']
+            date_item = QTableWidgetItem(self._text_value(file_info, date_value))
+            date_item.setData(Qt.ItemDataRole.UserRole, date_value)
 
             path_item = QTableWidgetItem(file_info['path'])
             mod_item = QTableWidgetItem(file_info['mod_time'])

@@ -5,7 +5,8 @@ cd "$(dirname "$0")" || exit 1
 rm -rf dist build
 
 # 激活干净的虚拟环境并使用其中的pyinstaller
-source clean_venv/bin/activate
+#source clean_venv/bin/activate
+source .venv313/bin/activate
 # 修正 spec 中的硬编码 pathex（与 .github/workflows/build.yml 保持一致）。
 # 原因: ui/core 是 code/ 下的顶层包，pathex 缺省 code 目录时 PyInstaller 无法解析，
 # 打出的包启动即报 No module named 'ui'。
@@ -25,6 +26,8 @@ echo "验证 MCP Server 模式..."
 "$APP" --mcp-server --help || { echo "MCP Server 验证失败"; exit 1; }
 echo "验证 MCP Server 关键依赖导入..."
 "$APP" --verify-imports || { echo "MCP Server 依赖导入失败"; exit 1; }
+echo "验证 OCR 运行时与模型（冒烟识别）..."
+"$APP" --ocr-smoke "../tests/fixtures/ocr/vat_common.png" || { echo "OCR 冒烟验证失败"; exit 1; }
 
 # 读取版本号
 VERSION=$(python3 -c "import json; print(json.load(open('../code/version.json'))['version'])")
