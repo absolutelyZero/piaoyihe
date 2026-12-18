@@ -40,6 +40,15 @@ except ModuleNotFoundError:
     DEFAULT_CORS_ORIGINS = _DEFAULT_CORS_ORIGINS
 
 
+def _emit(text):
+    """CLI 输出：Windows 的 console=False 打包产物可能没有 stdout，忽略输出即可。"""
+    try:
+        if sys.stdout is not None:
+            print(text)
+    except Exception:
+        pass
+
+
 def _parse_args(argv=None):
     """
     解析命令行参数
@@ -279,19 +288,20 @@ def main(argv=None):
         return 0
 
     if args.ocr_smoke is not None:
-        # 打包验证专用：用打包产物内的 OCR 运行时与模型识别一张样例
+        # 打包验证专用：用打包产物内的 OCR 运行时与模型识别一张样例。
+        # 注意：Windows 的 console=False 产物中 sys.stdout 可能为 None，使用安全输出。
         sample = args.ocr_smoke
         if not sample:
-            print("用法: --ocr-smoke <图片或PDF路径>")
+            _emit("用法: --ocr-smoke <图片或PDF路径>")
             return 2
         from core.ocr_service import OCRService
         service = OCRService.get_instance()
         info = service.extract_invoice_fields(sample)
         if not info:
-            print("ocr smoke failed")
+            _emit("ocr smoke failed")
             return 1
         import json
-        print(json.dumps({
+        _emit(json.dumps({
             k: info.get(k) for k in
             ('amount', 'tax_amount', 'invoice_date', 'invoice_code',
              'invoice_type_key', '_source', '_needs_review')
