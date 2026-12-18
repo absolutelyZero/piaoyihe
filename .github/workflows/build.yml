@@ -22,19 +22,15 @@ jobs:
   # ==========================================================================
   build-macos:
     name: "macOS 打包 (${{ matrix.arch }})"
-    # 双架构矩阵: Intel(x86_64) + Apple Silicon(arm64)
-    # 注意: macos-latest 已是 Apple Silicon(arm64)，在其上打出的包无法在 Intel Mac 上运行，
-    #       因此必须分别用 macos-15-intel(x86_64) 和 macos-15(arm64) 各打一份
+    # 预览版临时矩阵：仅 Apple Silicon(arm64)。
+    # macos-15-intel 运行器在本次预览中长时间卡在依赖安装，为避免阻塞先移除；
+    # 正式稳定版发布前需恢复 x86_64 条目与 release 中的 x64 下载步骤。
     runs-on: ${{ matrix.runner }}
     # 每次打包独立执行，避免缓存干扰
     strategy:
       fail-fast: false
       matrix:
         include:
-          - python-version: "3.13"
-            arch: x86_64
-            runner: macos-15-intel
-            suffix: x64
           - python-version: "3.13"
             arch: arm64
             runner: macos-15
@@ -257,12 +253,7 @@ jobs:
       - name: 检出仓库
         uses: actions/checkout@v4
 
-      # 步骤2: 下载所有构建产物
-      - name: 下载 macOS x64 构建产物
-        uses: actions/download-artifact@v4
-        with:
-          name: 票易合-macOS-x64
-          path: release-artifacts/
+      # 步骤2: 下载所有构建产物（预览版暂不含 macOS x64，稳定版恢复）
 
       - name: 下载 macOS arm64 构建产物
         uses: actions/download-artifact@v4
