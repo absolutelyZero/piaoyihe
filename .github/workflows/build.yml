@@ -278,6 +278,8 @@ jobs:
           EOF
           echo "=== 生成的版本清单 ==="
           cat release-artifacts/version.json
+          # 中英文双语 Release 说明随 Release 一起发布
+          cp RELEASE_NOTES.md release-artifacts/RELEASE_NOTES.md
 
       # 步骤6: 校验清单版本号与标签一致，避免发布出指向不存在版本的清单
       - name: 校验版本号与标签一致
@@ -303,12 +305,13 @@ jobs:
         with:
           # 从标签名提取版本号作为 Release 标题
           name: ${{ github.ref_name }}
-          # 自动生成 Release 说明（基于 commit 信息）
+          # 中英文双语变更说明（自动生成说明附加在其后）
+          body_path: release-artifacts/RELEASE_NOTES.md
           generate_release_notes: true
           # 上传所有安装包文件
           files: |
             release-artifacts/*
-          # 标记为最新版本（非预发布）
-          prerelease: false
+          # 预览标签（如 v0.3.0-preview）自动发布为预发布，不改变最新稳定版
+          prerelease: ${{ contains(github.ref_name, '-preview') }}
           # 当为 true 时，会覆盖同名的已有 Release
           fail_on_unmatched_files: true
