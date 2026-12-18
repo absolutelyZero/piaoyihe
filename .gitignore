@@ -6,9 +6,7 @@ code/ui/__pycache__/**
 gzh/**
 skills/**
 .gitignore
-code/core/__pycache__/pdf_handler.cpython-39.pyc
-code/core/__pycache__/update_checker.cpython-39.pyc
-code/config.json
+code/core/__pycache__/*
 **/__pycache__/**
 code/ui/__pycache__/**
 .trae/**
@@ -36,3 +34,16 @@ bis/
 edge-prof/
 tests/
 .loomy-skill-*
+code/core/__pycache__/pdf_handler.cpython-314.pyc
+code/core/__pycache__/update_checker.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/__init__.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/base.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/common_invoice.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/factory.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/fixed_amount_invoice.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/flight_ticket.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/taxi_invoice.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/toll_invoice.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/train_ticket.cpython-314.pyc
+code/core/invoice_extractors/__pycache__/vehicle_invoice.cpython-314.pyc
+**.pyc

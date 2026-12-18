@@ -626,13 +626,6 @@ def create_output_bar(window) -> QFrame:
     window.select_path_btn.clicked.connect(window._on_select_path)
     box.addWidget(window.select_path_btn)
 
-    # 打印入口在参数卡的「合并后打印」勾选，输出条不再单独放打印按钮
-    window.print_btn = secondary_button("打印")
-    window.print_btn.setToolTip("生成临时合并文件并调用系统打印")
-    window.print_btn.clicked.connect(window._on_print)
-    window.print_btn.setVisible(False)
-    box.addWidget(window.print_btn)
-
     # 回执与进度条同列堆叠，垂直居中对齐主按钮
     inline = QWidget()
     inline_box = QVBoxLayout(inline)
@@ -662,6 +655,14 @@ def create_output_bar(window) -> QFrame:
     window.merge_btn.setFixedSize(152, 40)
     window.merge_btn.clicked.connect(window._on_merge_all)
     box.addWidget(window.merge_btn)
+
+    # 打印按钮与「合并 PDF」同为主按钮样式，位于其右侧；有文件且空闲即可用，
+    # 不要求先填写输出路径（按当前排版准备临时 PDF 并弹出应用内打印对话框）。
+    window.print_btn = primary_button("打印")
+    window.print_btn.setToolTip("按当前排版准备并直接打印，无需先生成输出文件")
+    window.print_btn.setFixedSize(152, 40)
+    window.print_btn.clicked.connect(window._on_print)
+    box.addWidget(window.print_btn)
 
     return bar
 
