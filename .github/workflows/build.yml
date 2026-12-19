@@ -230,11 +230,15 @@ jobs:
           if ($det.Count -lt 1 -or $rec.Count -lt 1) { Write-Error '打包产物缺少 OCR 模型文件'; exit 1 }
 
       # 步骤5c: 打包产物冒烟识别（预览版失败仅告警，稳定版失败即阻断）
+      # 注意：无控制台（console=False）的 GUI 程序用 & 调用不会等待退出，$LASTEXITCODE 为空，
+      #       必须用 Start-Process -Wait -PassThru 获取真实退出码。
       - name: OCR 冒烟识别
         shell: pwsh
         run: |
-          & 'dist\票易合\票易合.exe' --ocr-smoke tests\fixtures\ocr\vat_common.png
-          $code = $LASTEXITCODE
+          $p = Start-Process -FilePath 'dist\票易合\票易合.exe' `
+            -ArgumentList '--ocr-smoke','tests\fixtures\ocr\vat_common.png' `
+            -NoNewWindow -Wait -PassThru
+          $code = $p.ExitCode
           Write-Host "OCR smoke exit code: $code"
           if ($code -ne 0) {
             if ('${{ github.ref_name }}' -like '*-preview') {

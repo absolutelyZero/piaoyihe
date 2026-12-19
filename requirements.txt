@@ -1,14 +1,19 @@
-PyMuPDF>=1.24.0
+# 锁定 1.27.2.2：PyMuPDF 2.x 在 macOS x86_64 没有预编译 wheel，pip 会回退到源码包并长时间重试，
+# 且 2.x 额外引入 pymupdf-layout/pymupdf4llm 等依赖导致打包体积超出门禁
+PyMuPDF==1.27.2.2
 # 锁定 6.11.2：Qt 6.12 存在样式表回归，QSpinBox 应用 padding/border 样式后编辑区塌缩为 1px，
 # 导致布局设置中的行列/页边距输入框无法显示和输入（详见 说明文档.md）
 PySide6==6.11.2
 Pillow>=10.0.0
 requests>=2.31.0
 openpyxl>=3.1.0
-mcp>=1.6.0
+# 锁定 1.28.1：与已验证的 MCP 运行时一致；2.x 会引入额外依赖并增大打包体积
+mcp==1.28.1
 # OFD 渲染依赖；官方仅提供 Windows/Linux 平台 wheel，macOS 端自动跳过（OFD 能力降级）
 ofd2pdf>=0.0.2; sys_platform != 'darwin'
 # 本地 OCR 回退（可选，离线）：图片与无文字层 PDF 使用 RapidOCR + ONNX Runtime。
 # Python 3.14 暂无 onnxruntime 官方 wheel，自动跳过并在运行时降级（既有 PDF/OFD 功能不受影响）
-rapidocr-onnxruntime>=1.2.3,<2; python_version < '3.14'
-onnxruntime>=1.17.0; python_version < '3.14'
+rapidocr-onnxruntime==1.2.3; python_version < '3.14'
+# 锁定已验证的 OCR 运行时与图像库版本，避免上游新版本导致各平台产物体积漂移
+onnxruntime==1.23.2; python_version < '3.14'
+opencv-python==5.0.0.93; python_version < '3.14'
