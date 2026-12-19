@@ -26,6 +26,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from .ocr_field_parser import DEFAULT_FIELD_CONFIDENCE, parse_ocr_result
+from .app_paths import config_path
 
 logger = logging.getLogger(__name__)
 
@@ -45,10 +46,9 @@ PRECISION_LONG_EDGE: Dict[str, int] = {
     'precise': 2800,
 }
 
-# config.json 路径（与 code/ui/main_frame.py 的 CONFIG_FILE 指向同一文件）
-OCR_CONFIG_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'config.json'
-)
+# config.json 路径（与 code/ui/main_frame.py 的 CONFIG_FILE 指向同一文件；
+# 冻结态统一解析到用户可写目录，见 core/app_paths.py）
+OCR_CONFIG_PATH = config_path()
 
 # 自定义模型目录（可选）：放入 det/rec/cls 三个 onnx 文件后优先使用
 _HERE = os.path.dirname(os.path.abspath(__file__))

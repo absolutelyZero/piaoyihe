@@ -68,6 +68,7 @@ a = Analysis(
         # 赞赏作者收款码整目录打包
         ('code\\res\\qrcode', 'res\\qrcode'),
         ('code\\version.json', 'code'),
+        ('code\\config.json', 'code'),
         *ofd2pdf_datas,
         *ocr_datas,
     ],
@@ -114,6 +115,7 @@ a = Analysis(
         'core.ofd_converter',
         'core.ocr_service',
         'core.ocr_field_parser',
+        'core.app_paths',
 
         # OFD 渲染依赖（ofd2pdf 及其内置 ofd-cli），仅平台可用时打包
         *ofd2pdf_hiddenimports,

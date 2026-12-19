@@ -73,6 +73,7 @@
 
 - **触发策略**：文字层优先。文字型 PDF 与 OFD 仍走既有提取路径，不调用 OCR；仅图片文件与无可用文字层的扫描件 PDF 在启用后回退到本地 OCR。
 - **开关与配置**（`code/config.json`，旧配置缺少这些键时按默认值处理）：
+  - **配置文件位置**：源码态读写 `code/config.json`；打包产物首次启动会把随包的 `code/config.json` 复制到用户可写目录（macOS：`~/Library/Application Support/票易合/config.json`，Windows：`%APPDATA%\票易合\config.json`，Linux：`$XDG_CONFIG_HOME/票易合/config.json` 或 `~/.config/票易合/config.json`），之后统一读写该文件；可用环境变量 `INVOICE_TOOL_CONFIG_PATH` 指定其他路径。这样打包应用也能正确读取 `ocr_enabled` 等开关，且不会改写 `.app` 包内已签名资源。
   - `ocr_enabled`：是否启用 OCR 回退，默认 `false`（关闭时行为与改造前一致）
   - `ocr_precision`：识别精度档位 `fast`（长边 1280）/ `standard`（1920，默认）/ `precise`（2800）
   - `ocr_min_confidence`：词块最低置信度，默认 `0.3`；关键字段额外要求置信度，低于阈值留空并标记「需核对」
@@ -206,8 +207,28 @@ python -m code.mcp_server --transport sse --host 127.0.0.1 --port 8766
 
 #### 打包发布
 
-- Windows 打包：`package_win.bat`
-- macOS 打包：`package_macos.sh`
+- Windows 打包：`package_win.bat`（默认行为不变，暂未启用体积裁剪）
+- macOS 打包：`package_macos.sh`（需在含 OCR 依赖的 Python 3.13 虚拟环境 `.venv313` 中执行）
+
+macOS 打包流程会自动执行低风险体积优化与门禁：
+
+1. `scripts/patch_spec.py invoice_tool.spec` 修正 spec 路径后执行 PyInstaller；
+2. `scripts/prune_bundle.py` 对 `dist/票易合`（onedir）与 `dist/票易合.app` 同时裁剪：
+   - 删除未使用的 Qt 组件（QtQuick/Qml/QtPdf/QtOpenGL/QtVirtualKeyboard 与未使用图片格式插件），Qt 翻译仅保留中文（`qtbase_zh_CN.qm`、`qt_zh_CN.qm`），保留 QtCore/QtGui/QtWidgets/QtNetwork/QtPrintSupport/QtSvg/QtDBus（macOS 上 QtGui 依赖 QtDBus）及 JPEG/SVG/PNG；
+   - 校验 `libmupdf.dylib` 保持单实体 + 相对软链（若出现重复实体则去重）；
+   - 仅对 `.so`/`.dylib` 执行 `strip -x`，跳过主可执行文件；
+   - 清理裁剪产生的断链并 ad-hoc 重签 `.app`，随后 `codesign --verify --deep --strict` 校验；
+   - 输出 `dist/prune-report.json`。设置 `PRUNE_BUNDLE_DISABLED=1` 可关闭裁剪并回滚到旧产物；
+3. 生成 DMG 与 zip（`zip -ry` 保留软链）；
+4. 校验 `--mcp-server --help`、`--verify-imports`、`--ocr-smoke tests/fixtures/ocr/vat_common.png`；
+5. `scripts/check_bundle_size.py` 体积门禁：onedir 文件字节（软链不重复计数）≤ 330 MiB、zip ≤ 155 MiB，输出 `dist/size-gate-report.json`，超限则打包失败。设置 `PRUNE_BUNDLE_DISABLED=1` 时跳过门禁。
+
+补充说明：
+
+- 默认发布资产仍为 zip 与 dmg；zstd 压缩仅作为后续可选实验，不改变当前分发方式。
+- 体积统计以 `lstat` 为准（软链不跟随、不重复计数），不要用 `du` 跟随软链的数值做对比。
+- CI 的 macOS job 已接入同一裁剪脚本与体积门禁，并将 `prune-report.json` / `size-gate-report.json` 作为独立 artifact 上传（不进入 Release 资产）。
+- `cryptography` 依赖默认保留：MCP 当前未使用 JWT/OAuth，但移除需单独变更评估与验证。
 
 #### 版本发布
 

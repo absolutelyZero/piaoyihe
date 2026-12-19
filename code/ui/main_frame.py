@@ -25,6 +25,7 @@ from ui.merge_worker import MergeWorker
 from ui.file_load_worker import FileLoadWorker
 from ui.print_flow import PrintController
 from core.pdf_handler import PDFHandler, is_supported_file
+from core.app_paths import config_path
 from core.invoice_service import InvoiceService, migrate_rename_rules
 from core.update_checker import open_update_dialog, check_updates_on_start
 from ui.theme import AppTheme
@@ -36,7 +37,7 @@ from ui.shell import (
 )
 
 
-CONFIG_FILE = os.path.join(os.path.dirname(__file__), '../config.json')
+CONFIG_FILE = config_path()
 VERSION_FILE = os.path.join(os.path.dirname(__file__), '../version.json')
 
 # ============================================================================

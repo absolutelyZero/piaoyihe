@@ -128,6 +128,7 @@ a = Analysis(
         'core.ofd_converter',
         'core.ocr_service',
         'core.ocr_field_parser',
+        'core.app_paths',
 
         # OFD 渲染依赖（ofd2pdf 及其内置 ofd-cli），仅平台可用时打包
         *ofd2pdf_hiddenimports,
@@ -248,5 +249,9 @@ app = BUNDLE(
         'NSHighResolutionCapable': True,
         'LSBackgroundOnly': False,
         'LSUIElement': False,
+        # 应用界面为中文；声明本地化后，macOS 原生面板（打印/打开/保存）
+        # 会跟随系统首选语言显示中文，而不是回退为英文。
+        'CFBundleDevelopmentRegion': 'zh_CN',
+        'CFBundleLocalizations': ['zh_CN', 'zh-Hans', 'en'],
     },
 )

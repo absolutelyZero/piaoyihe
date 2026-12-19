@@ -174,6 +174,41 @@ def _run_gui_mode(
     from ui.main_frame import MainWindow
     from ui.tokens import apply_application_style
 
+    def _install_qt_translations(application):
+        """安装 Qt 内置中文翻译，保证标准对话框（打印/文件选择等）为中文。"""
+        try:
+            from PySide6.QtCore import QLibraryInfo, QTranslator
+        except Exception:
+            return None
+        candidates = []
+        try:
+            candidates.append(QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
+        except Exception:
+            pass
+        meipass = getattr(sys, '_MEIPASS', None)
+        if meipass:
+            candidates.extend([
+                os.path.join(meipass, 'PySide6', 'Qt', 'translations'),
+                os.path.join(meipass, 'Resources', 'PySide6', 'Qt', 'translations'),
+            ])
+        translator = QTranslator(application)
+        loaded_any = False
+        for directory in candidates:
+            if not directory or not os.path.isdir(directory):
+                continue
+            loaded = False
+            for name in ('qtbase_zh_CN', 'qt_zh_CN'):
+                if translator.load(name, directory):
+                    loaded = True
+                    loaded_any = True
+            if loaded:
+                break
+        if loaded_any:
+            application.installTranslator(translator)
+            application._qt_translator = translator
+            return translator
+        return None
+
     # 启用高DPI支持
     if hasattr(Qt, 'AA_EnableHighDpiScaling'):
         QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
@@ -182,6 +217,9 @@ def _run_gui_mode(
 
     # 创建应用程序实例
     app = QApplication(sys.argv)
+
+    # 安装 Qt 中文翻译（打印/文件选择等标准对话框本地化）
+    _install_qt_translations(app)
 
     # 注入全局 QSS 与中文字体栈（唯一来源：ui/tokens.py）
     apply_application_style(app)

@@ -22,15 +22,19 @@ jobs:
   # ==========================================================================
   build-macos:
     name: "macOS 打包 (${{ matrix.arch }})"
-    # 预览版临时矩阵：仅 Apple Silicon(arm64)。
-    # macos-15-intel 运行器在本次预览中长时间卡在依赖安装，为避免阻塞先移除；
-    # 正式稳定版发布前需恢复 x86_64 条目与 release 中的 x64 下载步骤。
+    # 双架构矩阵: Intel(x86_64) + Apple Silicon(arm64)
+    # 注意: macos-latest 已是 Apple Silicon(arm64)，在其上打出的包无法在 Intel Mac 上运行，
+    #       因此必须分别用 macos-15-intel(x86_64) 和 macos-15(arm64) 各打一份
     runs-on: ${{ matrix.runner }}
     # 每次打包独立执行，避免缓存干扰
     strategy:
       fail-fast: false
       matrix:
         include:
+          - python-version: "3.13"
+            arch: x86_64
+            runner: macos-15-intel
+            suffix: x64
           - python-version: "3.13"
             arch: arm64
             runner: macos-15
@@ -77,6 +81,15 @@ jobs:
             echo "架构校验失败: 期望 ${{ matrix.arch }}, 实际 $ARCH"
             exit 1
           fi
+
+      # 步骤5a: 低风险裁剪打包产物（裁剪未使用 Qt、校验 MuPDF 软链、strip 动态库并重签 .app）
+      # 设置 PRUNE_BUNDLE_DISABLED=1 可跳过裁剪并回滚到旧产物
+      - name: 裁剪打包产物
+        run: |
+          python scripts/prune_bundle.py \
+            --target "dist/票易合" \
+            --target "dist/票易合.app" \
+            --report "dist/prune-report.json"
 
       # 步骤5b: 校验 OCR 模型已收集并执行打包产物冒烟识别
       - name: 校验 OCR 打包
@@ -133,6 +146,17 @@ jobs:
           # 将产物路径输出到环境变量，供后续步骤使用
           echo "VERSION=${VERSION}" >> $GITHUB_ENV
 
+      # 步骤6b: 体积门禁（onedir 文件字节 ≤ 330 MiB、zip ≤ 155 MiB；软链不重复计数）
+      - name: 体积门禁
+        run: |
+          python scripts/check_bundle_size.py \
+            --onedir "dist/票易合" \
+            --max-onedir-mib 330 \
+            --app "dist/票易合.app" \
+            --zip "dist/票易合_macos_${VERSION}_${{ matrix.suffix }}.zip" \
+            --max-zip-mib 155 \
+            --report "dist/size-gate-report.json"
+
       # 步骤7: 上传构建产物到 GitHub Actions Artifacts
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
@@ -141,6 +165,16 @@ jobs:
           path: |
             dist/票易合_macos_*.zip
           if-no-files-found: error
+
+      # 步骤7b: 上传裁剪与体积报告（独立 artifact，不进入 Release 资产）
+      - name: 上传裁剪与体积报告
+        uses: actions/upload-artifact@v4
+        with:
+          name: 票易合-macOS-${{ matrix.suffix }}-reports
+          path: |
+            dist/prune-report.json
+            dist/size-gate-report.json
+          if-no-files-found: warn
 
   # ==========================================================================
   # Windows 打包任务
@@ -253,7 +287,12 @@ jobs:
       - name: 检出仓库
         uses: actions/checkout@v4
 
-      # 步骤2: 下载所有构建产物（预览版暂不含 macOS x64，稳定版恢复）
+      # 步骤2: 下载所有构建产物
+      - name: 下载 macOS x64 构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: 票易合-macOS-x64
+          path: release-artifacts/
 
       - name: 下载 macOS arm64 构建产物
         uses: actions/download-artifact@v4
